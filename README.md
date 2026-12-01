@@ -5,9 +5,10 @@ Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestj
 ## Wat zit er in dit eerste prototype
 
 1. **Lobby**: kamercode en QR-code (gesimuleerd), spelers toevoegen (max. 4).
-2. **Vragen van de AI-gids**: interesses kiezen, held kiezen, missie kiezen, moeilijkheid kiezen. De telefoons stemmen, het grote scherm toont de uitslag live.
-3. **AI bouwt het spel**: een thema-mix (bijv. Ruimte × Pizza) bepaalt wereld, kleuren, held, verzamelobjecten en vijanden. Het level wordt procedureel gegenereerd.
-4. **Spelen en aanpassen**: samen spelen met toetsenbord of telefoon-knoppen, en wensen aan de AI vragen zoals "moeilijker", "meer sterren", "nachtmodus" of een ander thema.
+2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings". De AI herkent daar een thema in (fantasy, ruimte, eten, sport, ...).
+3. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel (race, verzamelen, vijanden verslaan), hoe de wereld eruitziet, wat voor vijanden (lopers, vliegers, springers, geen) en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
+4. **AI bouwt het spel**: interesses en keuzes worden een speldescriptie (JSON) en een procedureel gegenereerd level.
+5. **Spelen en aanpassen**: met toetsenbord of telefoon-knoppen. Bij PvP heeft iedereen een eigen score. Je kunt de AI wensen sturen zoals "moeilijker", "meer ringen", "tegen elkaar" of "nachtmodus".
 
 De AI is in deze versie **gesimuleerd met sjablonen en trefwoorden**; er wordt nog geen taalmodel aangeroepen.
 

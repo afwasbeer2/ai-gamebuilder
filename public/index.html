@@ -109,6 +109,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
   <section class="stage" id="stage" aria-live="polite"></section>
   <aside class="phones" id="phones"></aside>
 </main>
+<script src="/socket.io/socket.io.js"></script>
 <script>
 {
 const COLORS=['#ff5d73','#3a86ff','#ffd23f','#06d6a0'];
@@ -172,8 +173,14 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>7)>>>0)%1e6)/1e6);
 const $=id=>document.getElementById(id);
-const isCtl=location.hash==='#controller';
-let chan=null;try{chan=new BroadcastChannel('ai-gamebuilder')}catch(e){}
+// Verbinding: via de server (Socket.IO) als die er is, anders tussen tabbladen (BroadcastChannel) voor de losse preview
+const SERVER=typeof io==='function';
+const pathRoom=(location.pathname.match(/^\/c\/([A-Za-z]{4})/)||[])[1];
+const isCtl=location.hash==='#controller'||!!pathRoom;
+let sock=null,chan=null;
+if(SERVER)sock=io();else try{chan=new BroadcastChannel('ai-gamebuilder')}catch(e){}
+const send=m=>{if(sock)sock.emit('msg',m);else if(chan)chan.postMessage(m)};
+let NET={url:null,qr:null,ai:false,model:null};
 
 // gedeelde staat (wordt naar echte controllers gestuurd)
 let S={step:'lobby',room:Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWZ'[Math.random()*18|0]).join(''),players:[],qi:0,qs:[],mix:null,cfg:null};
@@ -211,7 +218,7 @@ function nextQ(){
   S.qi++;sync();
 }
 function act(pid,a){
-  if(isCtl){chan&&chan.postMessage({type:'act',pid,a});return}
+  if(isCtl){send({type:'act',pid,a});return}
   const p=S.players.find(p=>p.id===pid);if(!p)return;
   if(a.k==='in'){input[pid]={l:a.l,r:a.r,j:a.j};return}
   const q=S.qs[S.qi];if(S.step!=='q'||!q)return;
@@ -221,8 +228,8 @@ function act(pid,a){
   else if(a.k==='x')p.ans[S.qi]=a.v;
   sync();
 }
-function addPlayer(name,id){if(S.players.length>=4||S.step!=='lobby')return null;id=id||'p'+Math.random().toString(36).slice(2,8);
-  S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:COLORS[S.players.length],ans:{}});sync();return id}
+function addPlayer(name,id,remote){if(S.players.length>=4||S.step!=='lobby'||S.players.some(p=>p.id===id))return null;id=id||'p'+Math.random().toString(36).slice(2,8);
+  S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:COLORS[S.players.length],ans:{},remote:!!remote});sync();return id}
 function autofill(){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
   S.players.forEach((p,i)=>{if(answered(p))return;p.ans[S.qi]=q.kind==='text'?[pool[i*2]]:q.opts[Math.random()*q.opts.length|0].v});sync()}
 const answered=p=>{const v=p.ans[S.qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
@@ -242,8 +249,8 @@ function renderStage(){
       <ul class="plist">${S.players.map(p=>`<li><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('')||'<li>Nog niemand in de lobby</li>'}</ul>
       <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=4?'disabled':''}>Speler toevoegen</button></form>
       <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>Start met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
-      <p class="note">Prototype: telefoons zijn hiernaast gesimuleerd. Lokaal kun je ook <a href="#controller" target="_blank" style="color:var(--sun)">een echte controller in een nieuw tabblad</a> openen.</p>
-    </div><div class="code">${qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b>ai-gamebuilder.nl</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
+      <p class="note">${NET.url?`Scan de QR-code met je telefoon (zelfde wifi-netwerk) of open <a href="${esc(NET.url)}" target="_blank" style="color:var(--sun)">de controller in een nieuw tabblad</a>. Je kunt hier ook gesimuleerde spelers toevoegen. AI: ${NET.ai?'Claude ('+esc(NET.model||'')+')':'trefwoorden (geen API-sleutel ingesteld)'}.`:`Losse preview: telefoons zijn hiernaast gesimuleerd. Start de server (npm start) voor echte telefoons en echte AI.`}</p>
+    </div><div class="code">${NET.qr?`<img src="${NET.qr}" alt="QR-code om mee te doen" width="132" height="132">`:qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b style="word-break:break-all">${NET.url?esc(NET.url.replace(/^https?:\/\//,'')):'ai-gamebuilder.nl'}</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
     $('joinf').onsubmit=e=>{e.preventDefault();addPlayer($('jname').value.trim())};
     $('start').onclick=()=>{buildQ0();S.qi=0;S.step='q';sync()};
   } else if(S.step==='q'){
@@ -259,7 +266,7 @@ function renderStage(){
     $('auto').onclick=autofill;$('next').onclick=nextQ;
   } else if(S.step==='gen'){
     const A=S.mix.A,B=S.mix.B,o=k=>PICKS.find(P=>P.key===k).opts.find(x=>x.v===String(S.mix[k])).t;
-    const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,`Wereld ontwerpen: ${A.world} (${o('look').toLowerCase()})`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,`${cap(B.items)} verstoppen`,S.mix.enemy==='none'?'Geen vijanden, lekker rustig':`${cap(A.enemy)} neerzetten (${o('enemy').toLowerCase()})`,`Level bouwen op niveau ${DIFF[S.mix.diff].toLowerCase()}`];
+    const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,NET.ai?`Claude bedenkt een wereld (${o('look').toLowerCase()})`:`Wereld ontwerpen: ${A.world} (${o('look').toLowerCase()})`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,`${cap(B.items)} verstoppen`,S.mix.enemy==='none'?'Geen vijanden, lekker rustig':`${cap(A.enemy)} neerzetten (${o('enemy').toLowerCase()})`,`Level bouwen op niveau ${DIFF[S.mix.diff].toLowerCase()}`];
     st.innerHTML=`<div class="gen"><div><div class="spin" style="margin:auto"></div><h2 style="font-size:36px;margin-top:20px">De AI bouwt jullie spel</h2><ol id="genl">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div></div>`;
     [...$('genl').children].forEach((li,i)=>setTimeout(()=>li.classList.add('on'),350*i+200));
   } else if(S.step==='play'){
@@ -275,12 +282,12 @@ function renderStage(){
       <div class="log" id="log"></div>
       <button class="sec" id="restart">Opnieuw beginnen</button>
       <details><summary>Speldescriptie die de AI maakt (JSON)</summary><pre id="json"></pre></details>
-      <p class="note" style="margin:0">De AI is in dit prototype gesimuleerd met sjablonen en trefwoorden. Later levert een echt taalmodel dezelfde JSON.</p></div></div>`;
+      <p class="note" style="margin:0">${G.source.startsWith('Claude')?'Deze wereld is bedacht door '+esc(G.source)+'. Wensen worden nog met trefwoorden verwerkt.':'Deze wereld komt uit de trefwoorden-generator. Met een API-sleutel op de server bedenkt Claude hem.'}</p></div></div>`;
     $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
     $('restart').onclick=()=>{S.step='lobby';S.players.forEach(p=>p.ans={});G=null;sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
     $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){say(wish(v),v);$('wi').value=''}};
-    say(`Klaar! Speel "${G.title}". ${goalText()} Wil je iets anders? Vraag het mij.`);
+    if(G.intro)say(G.intro);say(`Klaar! Speel "${G.title}". ${goalText()} Wil je iets anders? Vraag het mij.`);
     updHud();showJson();
   }
 }
@@ -309,12 +316,12 @@ function renderPhones(){
   const restore=()=>box.querySelectorAll('input[data-pid]').forEach(i=>{if(keep[i.dataset.pid])i.value=keep[i.dataset.pid];if(i.dataset.pid===foc)i.focus()});
   if(isCtl){const p=S.players.find(p=>p.id===myId);
     if(!p){if(box.querySelector('#cj'))return;box.innerHTML=`<div class="phone"><h2>Doe mee</h2><p>Kamer ${esc(S.room)}</p><form id="cj" style="display:grid;gap:8px"><input id="cn" placeholder="Jouw naam" maxlength="14"><button class="pri">Meedoen</button></form></div>`;
-      $('cj').onsubmit=e=>{e.preventDefault();myId='p'+Math.random().toString(36).slice(2,8);chan&&chan.postMessage({type:'join',id:myId,name:$('cn').value.trim()})};return}
+      $('cj').onsubmit=e=>{e.preventDefault();myId='p'+Math.random().toString(36).slice(2,8);send({type:'join',id:myId,name:$('cn').value.trim()})};return}
     if(S.step==='play'&&box.querySelector('.pad'))return;box.innerHTML=phoneHTML(p);restore();return}
-  if(S.step==='play'&&box.querySelectorAll('.pad').length===S.players.length)return;
-  box.innerHTML=`<h3>Telefoons (gesimuleerd)</h3>`+(S.players.map(phoneHTML).join('')||'<div class="phone"><p>Voeg links een speler toe; die verschijnt hier als telefoon.</p></div>');restore();
+  if(S.step==='play'&&box.querySelectorAll('.pad').length===S.players.filter(p=>!p.remote).length)return;
+  box.innerHTML=`<h3>Telefoons</h3>`+(S.players.map(p=>p.remote?`<div class="phone" style="min-height:0"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div><p>Speelt op een echte telefoon.</p></div>`:phoneHTML(p)).join('')||'<div class="phone"><p>Voeg links een speler toe; die verschijnt hier als telefoon.</p></div>');restore();
 }
-function sync(){renderStage();renderPhones();chan&&!isCtl&&chan.postMessage({type:'state',S:JSON.parse(JSON.stringify(S))})}
+function sync(){renderStage();renderPhones();if(!isCtl)send({type:'state',S:JSON.parse(JSON.stringify(S))})}
 
 // telefoon-knoppen
 const phones=$('phones');
@@ -323,7 +330,7 @@ phones.addEventListener('click',e=>{const b=e.target.closest('[data-pid][data-v]
 phones.addEventListener('submit',e=>{const f=e.target.closest('form.tf');if(!f)return;e.preventDefault();const i=f.querySelector('input'),v=i.value.trim();if(v){i.value='';act(f.dataset.pid,{k:'add',v})}});
 const held={};
 function padSet(b,on){const pad=b.closest('.pad');if(!pad)return;const pid=pad.dataset.pid;held[pid]=held[pid]||{};held[pid][b.dataset.c]=on;b.classList.toggle('held',on);act(pid,{k:'in',l:!!held[pid].l,r:!!held[pid].r,j:!!held[pid].j})}
-phones.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad [data-c]');if(b){e.preventDefault();b.setPointerCapture?.(e.pointerId);padSet(b,true)}});
+phones.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad [data-c]');if(b){e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}padSet(b,true)}});
 ['pointerup','pointercancel'].forEach(t=>phones.addEventListener(t,e=>{const b=e.target.closest('.pad [data-c]');if(b)padSet(b,false)}));
 phones.addEventListener('contextmenu',e=>{if(e.target.closest('.pad'))e.preventDefault()});
 
@@ -334,7 +341,24 @@ function generate(){
   S.cfg={seed:Math.random()*1e9|0,diff:m.diff,len:3200+m.diff*600,items:3,enemyMul:1,speed:4.2,jump:12.5,
     night:m.look==='dark'||(m.look!=='sunny'&&!!A.night),dream:m.look==='dream',wild:m.look==='wild',mode:m.mode,type:m.type,enemy:m.enemy};
   const title=m.custom?cap(A.world):`${cap(m.main)}: ${cap(A.world)}`;
-  setTimeout(()=>{G={title,A,B};buildLevel();S.step='play';sync();loop()},2600);
+  Promise.all([aiSpec(),new Promise(r=>setTimeout(r,2600))]).then(([sp])=>{
+    G={title,A,B,source:'trefwoorden'};if(sp)applySpec(sp);
+    buildLevel();S.step='play';sync();loop()});
+}
+// Vraag de server om een speldescriptie van Claude. Lukt dat niet, dan blijft de trefwoorden-versie staan.
+async function aiSpec(){if(!SERVER||!NET.ai)return null;
+  const lab=k=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(S.mix[k]))?.t;
+  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
+    const r=await fetch('/api/generate',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,
+      body:JSON.stringify({interests:S.mix.words,choices:{modus:lab('mode'),soort:lab('type'),sfeer:lab('look'),vijanden:lab('enemy'),moeilijkheid:lab('diff')}})});
+    clearTimeout(tm);return r.ok?await r.json():null}catch(e){return null}}
+function applySpec(sp){const hx=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:d,t=(v,d,n=60)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):d,c=sp.colors||{},it=sp.collectible||{};
+  const SH=['star','ball','coin','diamond','heart','tri','note','ring'];
+  G.A={...G.A,label:t(sp.theme_label,G.A.label,30),world:t(sp.world_name,G.A.world),enemy:t(sp.enemy_name,G.A.enemy,40),
+    sky:[hx(c.sky_top,G.A.sky[0]),hx(c.sky_bottom,G.A.sky[1])],ground:hx(c.ground,G.A.ground),plat:hx(c.platform,G.A.plat),hill:hx(c.hills,G.A.hill)};
+  G.B={...G.B,item:t(it.singular,G.B.item,30),items:t(it.plural,G.B.items,30),shape:SH.includes(it.shape)?it.shape:G.B.shape,ic:hx(it.color,G.B.ic)};
+  S.mix.A=G.A;S.mix.B=G.B;G.title=t(sp.title,G.title,70);G.intro=t(sp.intro,'',300);G.source='Claude ('+t(sp.source,'AI',40)+')';
+  if(S.mix.look!=='dark'&&S.mix.look!=='sunny')S.cfg.night=!!sp.night;
 }
 const GY=370,VW=768,VH=432;
 function mkEnemy(r,c,x,w,df){const t=c.enemy,v=(.8+r()*.8)*df*(r()<.5?-1:1);
@@ -400,7 +424,7 @@ function spec(){const c=S.cfg,lab=(k,v)=>PICKS.find(P=>P.key===k).opts.find(o=>o
   return{titel:G.title,interesses:S.mix.words,wereld:{naam:G.A.world,thema:G.A.label,sfeer:lab('look',S.mix.look),nacht:c.night},
   spelregels:{modus:lab('mode',c.mode),soort:lab('type',c.type),doel:goalText()},
   verzamel:{naam:G.B.items,vorm:G.B.shape,kleur:G.B.ic},vijanden:{naam:G.A.enemy,soort:lab('enemy',c.enemy),aantal:G.L.enemies.length},moeilijkheid:DIFF[c.diff],
-  level:{seed:c.seed,lengte:Math.round(G.L.width),platforms:G.L.plats.length},physics:{snelheid:c.speed,sprong:c.jump},spelers:S.players.map(p=>p.name)}}
+  level:{seed:c.seed,lengte:Math.round(G.L.width),platforms:G.L.plats.length},physics:{snelheid:c.speed,sprong:c.jump},spelers:S.players.map(p=>p.name),bron:G.source}}
 function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify(spec(),null,2)}
 // --- tekenen ---
 function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
@@ -459,10 +483,16 @@ function wish(raw){const t=raw.toLowerCase(),c=S.cfg,has=(...w)=>w.some(x=>t.inc
   return out.length?out.join(' '):'Die wens snap ik nog niet. Probeer bijvoorbeeld "moeilijker", "meer sterren", "tegen elkaar" of een thema zoals "zee".'}
 
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
-if(chan)chan.onmessage=({data:m})=>{
+function onMsg(m){if(!m)return;
   if(isCtl){if(m.type==='state'){S=m.S;renderPhones()}return}
-  if(m.type==='join'){addPlayer(m.name,m.id)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()};
-if(isCtl){document.body.classList.add('ctl-only');chan&&chan.postMessage({type:'hello'})}
+  if(m.type==='join'){addPlayer(m.name,m.id,true)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()}
+if(chan)chan.onmessage=({data})=>onMsg(data);
+if(sock){sock.on('msg',onMsg);
+  sock.on('connect',()=>{
+    if(!isCtl)sock.emit('host:create',S.room,r=>{S.room=r.code;NET={url:r.url,qr:r.qr,ai:r.ai,model:r.model};sync()});
+    else if(pathRoom)sock.emit('ctl:join',pathRoom,r=>{if(r.ok)send({type:'hello'});else $('phones').innerHTML='<div class="phone"><h2>Kamer niet gevonden</h2><p>Controleer de code of scan de QR-code opnieuw.</p></div>'})});
+  sock.on('room:closed',()=>{if(isCtl)$('phones').innerHTML='<div class="phone"><h2>Het spel is gestopt</h2><p>Het grote scherm is gesloten.</p></div>'})}
+if(isCtl){document.body.classList.add('ctl-only');if(!sock)send({type:'hello'})}
 if(!isCtl)renderStage();renderPhones();
 }
 </script>

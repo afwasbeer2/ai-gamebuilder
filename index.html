@@ -83,7 +83,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:20px;padding:20p
 .wish h3{font-size:20px}
 .wish form{display:flex;gap:6px}.wish form input{flex:1}
 .log{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;font-size:14px}
-.log div{background:var(--bg2);padding:8px 10px;border-radius:10px}.log .me{background:#3b5285;align-self:flex-end}
+.log div{background:var(--bg2);padding:8px 10px;border-radius:10px}details{font-size:14px}summary{cursor:pointer;font-weight:800;min-height:32px}pre{background:var(--bg);padding:10px;border-radius:10px;font-size:12px;max-height:240px;overflow:auto;margin:6px 0 0}
+.log .me{background:#3b5285;align-self:flex-end}
 .ctl-only main{grid-template-columns:1fr}.ctl-only .stage{display:none}.ctl-only .phones{align-items:center}.ctl-only .phone{width:min(360px,100%);min-height:70vh}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
 @media(max-width:900px){main{grid-template-columns:1fr}.phones{flex-direction:row;overflow-x:auto;padding-bottom:8px}.phones h3{display:none}.phone{flex:none}.lobby{grid-template-columns:1fr}}
@@ -201,13 +202,14 @@ function renderStage(){
       <form id="wf"><input id="wi" placeholder="Bijv. meer sterren" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
       <div class="log" id="log"></div>
       <button class="sec" id="restart">Opnieuw beginnen</button>
-      <p class="note" style="margin:0">De AI is in dit prototype gesimuleerd met sjablonen en trefwoorden.</p></div></div>`;
+      <details><summary>Speldescriptie die de AI maakt (JSON)</summary><pre id="json"></pre></details>
+      <p class="note" style="margin:0">De AI is in dit prototype gesimuleerd met sjablonen en trefwoorden. Later levert een echt taalmodel dezelfde JSON.</p></div></div>`;
     $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
     $('restart').onclick=()=>{S.step='lobby';S.players.forEach(p=>p.ans={});G=null;sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
     $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){say(wish(v),v);$('wi').value=''}};
     say(`Klaar! Speel "${G.title}". Doel: ${S.mix.goal[0].toLowerCase()+S.mix.goal.slice(1)} en bereik de vlag. Wil je iets anders? Vraag het mij.`);
-    updHud();
+    updHud();showJson();
   }
 }
 function phoneHTML(p){
@@ -294,6 +296,10 @@ function updHud(){if(!G||!$('hs'))return;$('gtitle').textContent=G.title;$('hs')
   $('hiw').innerHTML=`${esc(G.B.items[0].toUpperCase()+G.B.items.slice(1))} <b>${G.got}/${G.total}</b>`;if(!G.won)$('ht').textContent=Math.floor((performance.now()-G.t0)/1000);
   $('keys').textContent='Toetsenbord: '+S.players.map((p,i)=>`${p.name}: ${KEYTXT[i]}`).join(' · ')+'. Of gebruik de telefoons.'}
 
+function spec(){const c=S.cfg;return{titel:G.title,thema:{wereld:G.A.world,mix:[G.A.label,G.B.label],nacht:c.night},held:S.mix.hero,missie:S.mix.goal,
+  verzamel:{naam:G.B.items,vorm:G.B.shape,kleur:G.B.ic},vijanden:{naam:G.A.enemy,aantal:G.L.enemies.length},moeilijkheid:DIFF[c.diff],
+  level:{seed:c.seed,lengte:Math.round(G.L.width),platforms:G.L.plats.length,gaten:G.L.segs.length-1},physics:{snelheid:c.speed,sprong:c.jump},spelers:S.players.map(p=>p.name)}}
+function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify(spec(),null,2)}
 // --- tekenen ---
 function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
   if(s==='star'){for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?r*.45:r;x.lineTo(y[0]+Math.cos(a)*rr,y[1]+Math.sin(a)*rr)}}
@@ -342,7 +348,7 @@ function wish(raw){const t=raw.toLowerCase(),c=S.cfg,has=(...w)=>w.some(x=>t.inc
   if(has('vijand')){if(has('minder','geen','weg')){c.enemyMul=has('geen','weg')?0:Math.max(0,c.enemyMul-.5);out.push('Minder vijanden.')}else{c.enemyMul=Math.min(2,c.enemyMul+.5);out.push(`Meer ${G.A.enemy}!`)}rebuild=1}
   if(th&&has('meer')&&!has('vijand')){if(th!==S.mix.b){S.mix.b=th;G.B=THEMES[th]}c.items=Math.min(6,c.items+2);rebuild=1;out.push(`Meer ${G.B.items} om te verzamelen.`)}
   else if(th&&th!==S.mix.a&&!out.length){S.mix.a=th;G.A=THEMES[th];c.night=!!G.A.night;out.push(`Nieuwe wereld: ${G.A.world}, met ${G.A.enemy} als vijanden.`)}
-  if(rebuild)buildLevel();updHud();
+  if(rebuild)buildLevel();updHud();showJson();
   return out.length?out.join(' '):'Die wens snap ik nog niet. Probeer bijvoorbeeld "moeilijker", "meer sterren", "nachtmodus" of een thema zoals "zee".'}
 
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---

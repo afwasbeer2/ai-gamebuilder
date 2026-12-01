@@ -27,66 +27,139 @@ app.use(express.json({ limit: '20kb' }));
 app.use(express.static(PUBLIC));
 // QR-link voor telefoons: /c/ABCD opent de controller voor kamer ABCD
 app.get('/c/:room', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
-app.get('/api/status', (req, res) => res.json({ ai: !!claude, model: claude ? MODEL : null }));
+app.get('/api/status', (req, res) => res.json({ ai: !!claude, model: claude ? MODEL : null, lastError }));
 
 // ---------- Claude: speldescriptie maken ----------
+// De AI bepaalt het hele spel: wereld, kleuren, achtergrond, natuurkunde, power-ups, vijandgedrag,
+// levelzones met gevaren, doel en verhaal. De browser controleert alles en vult ontbrekende delen aan.
+const Zone = z.object({
+  name: z.string().describe('Naam van dit deel van het level, bijv. "De Wankele Brug"'),
+  length: z.enum(['short', 'medium', 'long']),
+  ground: z.enum(['solid', 'gaps', 'islands']).describe('solid = doorlopende grond, gaps = gaten om over te springen, islands = kleine eilandjes'),
+  platforms: z.enum(['few', 'many', 'stairs', 'moving']).describe('stairs = trap omhoog, moving = bewegende platforms'),
+  hazard: z.enum(['none', 'spikes', 'lava']).describe('spikes = stekels op de grond, lava = de gaten zijn lava'),
+  enemies: z.number().int().describe('0 tot 4'),
+  items: z.number().int().describe('0 tot 8 verzamelobjecten'),
+  powerup: z.boolean().describe('of er in deze zone een power-upblok staat'),
+});
 const Spec = z.object({
   title: z.string().describe('Korte, pakkende speltitel in het Nederlands'),
-  intro: z.string().describe('Eén of twee enthousiaste zinnen van de AI-gids aan de groep, in het Nederlands'),
-  theme_label: z.string().describe('Thema in één of twee woorden, bijv. "Fantasy"'),
-  world_name: z.string().describe('Naam van de wereld, met lidwoord, bijv. "het Betoverde Rijk"'),
+  intro: z.string().describe('Eén of twee enthousiaste zinnen van de AI-gids die het verhaal neerzetten'),
+  goal_text: z.string().describe('De missie in de wereld van het verhaal, één zin'),
+  theme_label: z.string().describe('Thema in één of twee woorden'),
+  world_name: z.string().describe('Naam van de wereld, met lidwoord'),
   night: z.boolean(),
+  backdrop: z.enum(['hills', 'mountains', 'city', 'trees', 'clouds', 'crystals', 'waves']),
   colors: z.object({
-    sky_top: z.string(), sky_bottom: z.string(), ground: z.string(), platform: z.string(), hills: z.string(),
-  }).describe('Kleuren als hex, bijv. "#1b2c4d"'),
+    sky_top: z.string(), sky_bottom: z.string(), ground: z.string(), platform: z.string(),
+    hills: z.string(), enemy: z.string(), accent: z.string(),
+  }).describe('Hex-kleuren zoals "#1b2c4d"'),
   collectible: z.object({
     singular: z.string(), plural: z.string(),
     shape: z.enum(['star', 'ball', 'coin', 'diamond', 'heart', 'tri', 'note', 'ring']),
     color: z.string(),
   }),
-  enemy_name: z.string().describe('Naam van de vijanden in meervoud, bijv. "orks"'),
+  enemy: z.object({
+    name: z.string().describe('Naam van de vijanden in meervoud'),
+    size: z.enum(['small', 'normal', 'big']),
+    speed: z.enum(['slow', 'normal', 'fast']),
+    chases: z.boolean().describe('true = vijanden komen achter spelers aan als die dichtbij zijn'),
+  }),
+  physics: z.object({
+    gravity: z.enum(['low', 'normal', 'high']).describe('low = zweverig zoals op de maan'),
+    speed: z.enum(['slow', 'normal', 'fast']),
+    jump: z.enum(['low', 'normal', 'high']),
+    double_jump: z.boolean(),
+  }),
+  powerups: z.array(z.object({
+    kind: z.enum(['speed', 'super_jump', 'shield', 'magnet', 'double_jump', 'slow_enemies']),
+    name: z.string().describe('Eigen naam die bij de wereld past'),
+    description: z.string().describe('Korte uitleg voor spelers'),
+  })).describe('0 tot 3 power-ups'),
+  goal: z.object({ time_limit_seconds: z.number().int().describe('30 tot 120, alleen gebruikt bij verzamelen') }),
+  zones: z.array(Zone).describe('3 tot 6 zones die samen het level vormen, van makkelijk naar spannend'),
 });
 
-const SYSTEM = `Je bent de AI-gids van AI-GameBuilder, een partyspel waarin een groep vrienden samen een simpel 2D-platformspel maakt.
-Je krijgt de interesses die de spelers zelf hebben getypt en de spelkeuzes die ze samen hebben gemaakt.
-Ontwerp daaruit één samenhangende spelwereld die verbindt wat de groep gemeen heeft.
+const SYSTEM = `Je bent de AI-gids en game-ontwerper van AI-GameBuilder, een partyspel waarin een groep vrienden samen een 2D-platformspel maakt.
+Je krijgt de interesses die de spelers zelf hebben getypt en de spelkeuzes die ze samen hebben gemaakt. Jij ontwerpt het complete spel.
 Regels:
 - Schrijf alles in het Nederlands, vrolijk en geschikt voor alle leeftijden.
-- Laat je inspireren door de interesses, maar bedenk eigen namen voor de wereld, de verzamelobjecten en de vijanden.
-- Kies kleuren die passen bij de wereld en de gekozen sfeer, met genoeg contrast tussen lucht, grond en platforms.
+- Verbind de interesses van de spelers tot één verhaal. Laat je inspireren, maar bedenk eigen namen voor de wereld, zones, objecten, vijanden en power-ups.
+- Maak het ontwerp echt passend en verrassend: kies natuurkunde, achtergrond, zones, gevaren, vijandgedrag en power-ups die bij het verhaal horen. Een ruimtespel kan lage zwaartekracht hebben, een vulkaanwereld lava, een stad een trap omhoog.
+- Respecteer de spelkeuzes: bij "Geen vijanden" zet je enemies overal op 0; bij "Rustig" weinig gevaren; bij "Chaos" veel gevaren en vijanden.
+- Kies kleuren met genoeg contrast tussen lucht, grond, platforms, vijanden en verzamelobjecten.
 - Zet night op true als de sfeer donker is of de wereld duidelijk 's nachts speelt.`;
+
+const WISH_SYSTEM = `${SYSTEM}
+Nu speelt de groep al. Je krijgt het huidige spelontwerp (JSON) en een wens van de spelers.
+Pas het ontwerp aan zodat de wens uitkomt, en laat de rest zoveel mogelijk hetzelfde. Geef het volledige nieuwe ontwerp terug en schrijf in "reply" in één of twee zinnen wat je hebt veranderd. Als de wens niet kan, leg dat vriendelijk uit in "reply" en laat het ontwerp gelijk.`;
+const WishOut = z.object({ reply: z.string(), spec: Spec });
+
+// Kleine verrassing per aanvraag, zodat hetzelfde verzoek niet steeds hetzelfde spel geeft
+const TWISTS = ['Verras met een ongewone combinatie van natuurkunde en gevaren.', 'Geef het level een duidelijke opbouw met een spannende finale.', 'Laat de zones samen een kleine reis vertellen.', 'Kies een gedurfd kleurenpalet.', 'Bedenk grappige namen voor de power-ups.', 'Maak de wereld een beetje vreemd en magisch.'];
+const twist = () => TWISTS[Math.random() * TWISTS.length | 0];
 
 const hits = new Map();
 function rateLimited(ip) {
   const now = Date.now(), list = (hits.get(ip) || []).filter(t => now - t < 60_000);
   list.push(now); hits.set(ip, list);
-  return list.length > 10;
+  return list.length > 20;
 }
 const str = (v, n) => String(v ?? '').slice(0, n);
+let lastError = null;
 
-app.post('/api/generate', async (req, res) => {
-  if (!claude) return res.status(503).json({ fallback: true, reason: 'Geen ANTHROPIC_API_KEY ingesteld' });
-  if (rateLimited(req.ip)) return res.status(429).json({ fallback: true, reason: 'Te veel verzoeken' });
-  const interests = (Array.isArray(req.body?.interests) ? req.body.interests : []).slice(0, 16).map(w => str(w, 40)).filter(Boolean);
-  const c = req.body?.choices || {};
-  const choices = Object.fromEntries(['modus', 'soort', 'sfeer', 'vijanden', 'moeilijkheid'].map(k => [k, str(c[k], 40)]));
-  if (!interests.length) return res.status(400).json({ fallback: true, reason: 'Geen interesses' });
+async function askClaude(system, user, schema, label) {
+  const t0 = Date.now();
   try {
     const msg = await claude.messages.parse({
-      model: MODEL,
-      max_tokens: 2000,
-      system: SYSTEM,
-      output_config: { effort: 'low', format: zodOutputFormat(Spec) },
-      messages: [{ role: 'user', content: `Interesses van de spelers:\n${interests.map(w => `- ${w}`).join('\n')}\n\nSpelkeuzes:\n${Object.entries(choices).map(([k, v]) => `- ${k}: ${v}`).join('\n')}` }],
+      model: MODEL, max_tokens: 6000, system,
+      output_config: { effort: 'low', format: zodOutputFormat(schema) },
+      messages: [{ role: 'user', content: user }],
     });
-    if (msg.stop_reason === 'refusal' || !msg.parsed_output) {
-      return res.status(502).json({ fallback: true, reason: msg.stop_reason === 'refusal' ? 'AI weigerde' : 'Geen geldige JSON' });
-    }
-    res.json({ ...msg.parsed_output, source: MODEL });
+    if (msg.stop_reason === 'refusal') throw new Error('Claude weigerde het verzoek');
+    if (!msg.parsed_output) throw new Error(`Geen geldige JSON (stop_reason: ${msg.stop_reason})`);
+    console.log(`[${label}] Claude ok in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    lastError = null;
+    return msg.parsed_output;
   } catch (err) {
-    console.error('Claude-fout:', err instanceof Anthropic.APIError ? `${err.status} ${err.message}` : err);
-    res.status(502).json({ fallback: true, reason: 'AI niet bereikbaar' });
+    const why = err instanceof Anthropic.APIError ? `API-fout ${err.status}: ${err.message}` : err.message;
+    console.error(`[${label}] Claude mislukt na ${((Date.now() - t0) / 1000).toFixed(1)}s: ${why}`);
+    lastError = why;
+    throw new Error(why);
   }
+}
+function guard(req, res) {
+  if (!claude) { res.status(503).json({ fallback: true, reason: 'Geen ANTHROPIC_API_KEY ingesteld op de server' }); return false; }
+  if (rateLimited(req.ip)) { res.status(429).json({ fallback: true, reason: 'Te veel verzoeken, probeer het zo opnieuw' }); return false; }
+  return true;
+}
+function readChoices(c = {}) {
+  return Object.fromEntries(['modus', 'soort', 'sfeer', 'vijanden', 'moeilijkheid'].map(k => [k, str(c[k], 40)]));
+}
+const listText = o => Object.entries(o).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+
+app.post('/api/generate', async (req, res) => {
+  if (!guard(req, res)) return;
+  const interests = (Array.isArray(req.body?.interests) ? req.body.interests : []).slice(0, 16).map(w => str(w, 40)).filter(Boolean);
+  if (!interests.length) return res.status(400).json({ fallback: true, reason: 'Geen interesses ontvangen' });
+  const choices = readChoices(req.body?.choices);
+  console.log(`[generate] interesses: ${interests.join(', ')} | keuzes: ${Object.values(choices).join(', ')}`);
+  try {
+    const spec = await askClaude(SYSTEM, `Interesses van de spelers:\n${interests.map(w => `- ${w}`).join('\n')}\n\nSpelkeuzes:\n${listText(choices)}\n\nExtra: ${twist()}`, Spec, 'generate');
+    res.json({ spec, source: MODEL });
+  } catch (e) { res.status(502).json({ fallback: true, reason: e.message }); }
+});
+
+app.post('/api/wish', async (req, res) => {
+  if (!guard(req, res)) return;
+  const wish = str(req.body?.wish, 200).trim();
+  const current = JSON.stringify(req.body?.spec ?? {}).slice(0, 12000);
+  if (!wish) return res.status(400).json({ fallback: true, reason: 'Lege wens' });
+  console.log(`[wish] "${wish}"`);
+  try {
+    const out = await askClaude(WISH_SYSTEM, `Spelkeuzes:\n${listText(readChoices(req.body?.choices))}\n\nHuidig ontwerp:\n${current}\n\nWens van de spelers: ${wish}`, WishOut, 'wish');
+    res.json({ ...out, source: MODEL });
+  } catch (e) { res.status(502).json({ fallback: true, reason: e.message }); }
 });
 
 // ---------- Socket.IO: kamers ----------

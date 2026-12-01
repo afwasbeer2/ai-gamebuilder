@@ -95,6 +95,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
 .opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.opt small{font-weight:600;font-size:12px;line-height:1.3;opacity:.85}
 .tf{display:flex;gap:6px}.tf input{flex:1;font-size:16px;padding:6px 10px}.tf button{padding:6px 14px}
 .sc{display:inline-flex;align-items:center;gap:4px;margin-left:6px}.sc .dot{width:12px;height:12px;display:inline-block}
+.src{display:inline-block;margin:0 0 10px;padding:4px 12px;border-radius:99px;font-size:14px;font-weight:800}
+.src.ai{background:#06d6a0;color:#0b2a22}.src.fb{background:#ff9f1c;color:#2a1600}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
 @media(max-width:900px){main{grid-template-columns:1fr}.phones{flex-direction:row;overflow-x:auto;padding-bottom:8px}.phones h3{display:none}.phone{flex:none}.lobby{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -266,34 +268,41 @@ function renderStage(){
     $('auto').onclick=autofill;$('next').onclick=nextQ;
   } else if(S.step==='gen'){
     const A=S.mix.A,B=S.mix.B,o=k=>PICKS.find(P=>P.key===k).opts.find(x=>x.v===String(S.mix[k])).t;
-    const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,NET.ai?`Claude bedenkt een wereld (${o('look').toLowerCase()})`:`Wereld ontwerpen: ${A.world} (${o('look').toLowerCase()})`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,`${cap(B.items)} verstoppen`,S.mix.enemy==='none'?'Geen vijanden, lekker rustig':`${cap(A.enemy)} neerzetten (${o('enemy').toLowerCase()})`,`Level bouwen op niveau ${DIFF[S.mix.diff].toLowerCase()}`];
+    const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,
+      NET.ai?'Claude ontwerpt de wereld, het verhaal en de kleuren':'Reservegenerator kiest een wereld (geen AI actief)',
+      NET.ai?'Claude kiest zones, gevaren, power-ups en natuurkunde':'Zones en gevaren willekeurig kiezen',`Level bouwen op niveau ${DIFF[S.mix.diff].toLowerCase()}`];
     st.innerHTML=`<div class="gen"><div><div class="spin" style="margin:auto"></div><h2 style="font-size:36px;margin-top:20px">De AI bouwt jullie spel</h2><ol id="genl">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div></div>`;
     [...$('genl').children].forEach((li,i)=>setTimeout(()=>li.classList.add('on'),350*i+200));
   } else if(S.step==='play'){
     if($('cv'))return updHud();
+    const fromAI=G.source.startsWith('Claude');
     st.innerHTML=`<div class="play"><div>
       <div class="hud"><h2 id="gtitle"></h2><span id="hs"></span><span id="hiw"></span><span id="htl">Tijd <b id="ht">0</b>s</span></div>
+      <p class="src ${fromAI?'ai':'fb'}" id="src">${fromAI?`Ontworpen door ${esc(G.source)}`:`Reservegenerator (trefwoorden)${G.reason?': '+esc(G.reason):''}`}</p>
       <div class="fig"><canvas id="cv" width="960" height="540"></canvas>
         <div class="over" id="over"><div><h2 id="oh">Level gehaald!</h2><p id="otxt"></p><div class="row" style="justify-content:center"><button class="pri" id="again">Nog een keer</button><button class="sec" id="newlvl">Nieuw level</button></div></div></div></div>
       <p class="keys" id="keys"></p>
       </div><div class="wish"><h3>Pas aan met de AI</h3>
       <div class="chips">${['Moeilijker','Makkelijker','Hoger springen','Sneller','Meer vijanden','Nachtmodus','Tegen elkaar','Samen','Nieuw level'].map(t=>`<button class="chip" data-wish="${t}">${t}</button>`).join('')}</div>
-      <form id="wf"><input id="wi" placeholder="Bijv. meer ringen" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
+      <form id="wf"><input id="wi" placeholder="${NET.ai?'Bijv. maak het een vulkaanwereld':'Bijv. meer ringen'}" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
       <div class="log" id="log"></div>
       <button class="sec" id="restart">Opnieuw beginnen</button>
-      <details><summary>Speldescriptie die de AI maakt (JSON)</summary><pre id="json"></pre></details>
-      <p class="note" style="margin:0">${G.source.startsWith('Claude')?'Deze wereld is bedacht door '+esc(G.source)+'. Wensen worden nog met trefwoorden verwerkt.':'Deze wereld komt uit de trefwoorden-generator. Met een API-sleutel op de server bedenkt Claude hem.'}</p></div></div>`;
+      <details><summary>Speldescriptie (JSON)</summary><pre id="json"></pre></details>
+      <p class="note" style="margin:0">${NET.ai?'Knoppen werken direct. Een getypte wens gaat naar Claude, die het spel aanpast.':'Wensen worden met trefwoorden verwerkt. Met een API-sleutel op de server doet Claude dit.'}</p></div></div>`;
     $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
     $('restart').onclick=()=>{S.step='lobby';S.players.forEach(p=>p.ans={});G=null;sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
-    $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){say(wish(v),v);$('wi').value=''}};
-    if(G.intro)say(G.intro);say(`Klaar! Speel "${G.title}". ${goalText()} Wil je iets anders? Vraag het mij.`);
+    $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){$('wi').value='';typedWish(v)}};
+    const sp=G.spec;if(sp.intro)say(sp.intro);
+    say(`Klaar! Speel "${sp.title}". ${sp.goal_text?sp.goal_text+' ':''}${goalText()}`);
+    const extra=[sp.physics.gravity==='low'?'lage zwaartekracht':sp.physics.gravity==='high'?'zware zwaartekracht':'',sp.physics.double_jump?'dubbele sprong':'',sp.enemy.chases?`${sp.enemy.name} die achter je aan komen`:''].filter(Boolean);
+    say(`In dit level: ${sp.zones.map(z=>z.name).join(' → ')}.${extra.length?' Let op: '+extra.join(', ')+'.':''}${sp.powerups.length?' Power-ups: '+sp.powerups.map(p=>`${p.name} (${p.description.replace(/\.$/,'')})`).join(', ')+'.':''}`);
     updHud();showJson();
   }
 }
-function goalText(){const c=S.cfg,pvp=c.mode==='pvp';
-  return c.type==='collect'?`Pak in 60 seconden zoveel mogelijk ${G.B.items}. ${pvp?'Wie de meeste punten heeft, wint.':'Alle punten tellen voor het team.'}`
-   :c.type==='defeat'&&G.L.enemies.length?`Versla alle ${G.A.enemy} door erop te springen. ${pvp?'Wie de meeste verslaat, wint.':'Doe het samen.'}`
+function goalText(){const c=S.cfg,pvp=c.mode==='pvp',gt=goalType(),sp=G.spec;
+  return gt==='collect'?`Pak in ${sp.goal.time_limit_seconds} seconden zoveel mogelijk ${sp.collectible.plural}. ${pvp?'Wie de meeste punten heeft, wint.':'Alle punten tellen voor het team.'}`
+   :gt==='defeat'?`Versla alle ${sp.enemy.name} door erop te springen. ${pvp?'Wie de meeste verslaat, wint.':'Doe het samen.'}`
    :`Bereik de vlag aan het eind. ${pvp?'Wie er als eerste is, wint.':'Als één van jullie er is, wint het hele team.'}`}
 function phoneHTML(p){
   let body='';const q=S.qs[S.qi];
@@ -334,98 +343,152 @@ phones.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad [data-c
 ['pointerup','pointercancel'].forEach(t=>phones.addEventListener(t,e=>{const b=e.target.closest('.pad [data-c]');if(b)padSet(b,false)}));
 phones.addEventListener('contextmenu',e=>{if(e.target.closest('.pad'))e.preventDefault()});
 
-// --- AI-generator (sjablonen) ---
+// --- Speldescriptie: één formaat voor Claude en de reservegenerator ---
 let G=null;
+const BACKDROPS=['hills','mountains','city','trees','clouds','crystals','waves'];
+const SHAPES=['star','ball','coin','diamond','heart','tri','note','ring'];
+const PU_NAME={speed:'Turbo',super_jump:'Superveer',shield:'Schild',magnet:'Magneet',double_jump:'Dubbele sprong',slow_enemies:'Slowmotion'};
+const PU_DESC={speed:'Je rent een tijdje veel sneller.',super_jump:'Je springt een tijdje extra hoog.',shield:'Eén klap doet je even niks.',magnet:'Spullen in de buurt vliegen naar je toe.',double_jump:'Je kunt een tijdje in de lucht nog een keer springen.',slow_enemies:'Alle vijanden gaan een tijdje in slowmotion.'};
+const THEME_BACK={fantasy:'mountains',ruimte:'crystals',zee:'waves',pizza:'city',voetbal:'city',muziek:'city',dieren:'trees',gamen:'city',snoep:'clouds',feest:'clouds',natuur:'trees',griezel:'trees'};
+const ZNAMES=['Het Begin','De Wankele Brug','Het Donkere Pad','De Hoge Toppen','De Grote Sprong','De Eindsprint','Het Geheime Hol','De Gevaarlijke Vlakte'];
+const ZLEN={short:700,medium:1000,long:1400};
+// Reservegenerator: maakt zelf een (willekeurig) ontwerp in hetzelfde formaat als Claude
+function localSpec(){const m=S.mix,A=m.A,B=m.B,r=rng(Math.random()*1e9|0),pick=a=>a[r()*a.length|0];
+  const tk=Object.keys(THEMES).find(k=>THEMES[k].world===A.world),nz=3+(r()*3|0),names=ZNAMES.slice().sort(()=>r()-.5);
+  return {title:m.custom?cap(A.world):`${cap(m.main)}: ${cap(A.world)}`,intro:'',goal_text:'',theme_label:A.label,world_name:A.world,night:!!A.night,backdrop:THEME_BACK[tk]||pick(BACKDROPS),
+    colors:{sky_top:A.sky[0],sky_bottom:A.sky[1],ground:A.ground,platform:A.plat,hills:A.hill,enemy:'#3b2a4a',accent:'#ff5d73'},
+    collectible:{singular:B.item,plural:B.items,shape:B.shape,color:B.ic},
+    enemy:{name:A.enemy,size:pick(['small','normal','big']),speed:'normal',chases:r()<.3},
+    physics:{gravity:pick(['low','normal','normal','high']),speed:'normal',jump:'normal',double_jump:r()<.3},
+    powerups:Object.keys(PU_NAME).sort(()=>r()-.5).slice(0,1+(r()*2|0)).map(k=>({kind:k,name:PU_NAME[k],description:PU_DESC[k]})),
+    goal:{time_limit_seconds:60},
+    zones:Array.from({length:nz},(_,i)=>({name:i===0?'Het Begin':names.filter(n=>n!=='Het Begin')[i],length:pick(['short','medium','long']),ground:i===0?'solid':pick(['solid','gaps','gaps','islands']),
+      platforms:pick(['few','many','stairs','moving']),hazard:i===0?'none':pick(['none','none','spikes','lava']),enemies:r()*3|0,items:2+(r()*5|0),powerup:r()<.5}))};
+}
+// Controleer een ontwerp (van Claude of uit een wens) en vul alles wat ontbreekt of niet klopt aan vanuit `base`
+function normSpec(sp,base){sp=sp&&typeof sp==='object'?sp:{};
+  const hx=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:d,t=(v,d,n=60)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):d,en=(v,l,d)=>l.includes(v)?v:d,
+    n=(v,a,b,d)=>Number.isFinite(+v)&&v!==null&&v!==''?Math.max(a,Math.min(b,Math.round(+v))):d,bo=(v,d)=>typeof v==='boolean'?v:d,c=sp.colors||{},bc=base.colors,e=sp.enemy||{},ph=sp.physics||{},col=sp.collectible||{};
+  const zones=(Array.isArray(sp.zones)?sp.zones:[]).slice(0,6).map((z,i)=>({name:t(z?.name,'Zone '+(i+1),30),length:en(z?.length,['short','medium','long'],'medium'),ground:en(z?.ground,['solid','gaps','islands'],'gaps'),
+    platforms:en(z?.platforms,['few','many','stairs','moving'],'few'),hazard:en(z?.hazard,['none','spikes','lava'],'none'),enemies:n(z?.enemies,0,4,1),items:n(z?.items,0,8,3),powerup:!!z?.powerup}));
+  const pus=(Array.isArray(sp.powerups)?sp.powerups:null)?.filter(p=>PU_NAME[p?.kind]).slice(0,3).map(p=>({kind:p.kind,name:t(p.name,PU_NAME[p.kind],24),description:t(p.description,PU_DESC[p.kind],90)}));
+  return {title:t(sp.title,base.title,70),intro:t(sp.intro,base.intro,300),goal_text:t(sp.goal_text,base.goal_text,200),theme_label:t(sp.theme_label,base.theme_label,30),world_name:t(sp.world_name,base.world_name),
+    night:bo(sp.night,base.night),backdrop:en(sp.backdrop,BACKDROPS,base.backdrop),
+    colors:Object.fromEntries(Object.keys(bc).map(k=>[k,hx(c[k],bc[k])])),
+    collectible:{singular:t(col.singular,base.collectible.singular,30),plural:t(col.plural,base.collectible.plural,30),shape:en(col.shape,SHAPES,base.collectible.shape),color:hx(col.color,base.collectible.color)},
+    enemy:{name:t(e.name,base.enemy.name,40),size:en(e.size,['small','normal','big'],base.enemy.size),speed:en(e.speed,['slow','normal','fast'],base.enemy.speed),chases:bo(e.chases,base.enemy.chases)},
+    physics:{gravity:en(ph.gravity,['low','normal','high'],base.physics.gravity),speed:en(ph.speed,['slow','normal','fast'],base.physics.speed),jump:en(ph.jump,['low','normal','high'],base.physics.jump),double_jump:bo(ph.double_jump,base.physics.double_jump)},
+    powerups:pus??base.powerups,goal:{time_limit_seconds:n(sp.goal?.time_limit_seconds,30,120,base.goal.time_limit_seconds)},
+    zones:zones.length>=2?zones:base.zones};
+}
+const choiceLabels=()=>{const lab=k=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(S.mix[k]))?.t;return {modus:lab('mode'),soort:lab('type'),sfeer:lab('look'),vijanden:lab('enemy'),moeilijkheid:lab('diff')}};
+async function post(url,body,ms){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
+  const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify(body)});clearTimeout(tm);
+  const j=await r.json().catch(()=>({}));return r.ok?{ok:1,...j}:{ok:0,reason:j.reason||`server gaf ${r.status}`}}
+  catch(e){return {ok:0,reason:e.name==='AbortError'?'Claude deed er te lang over':'server niet bereikbaar'}}}
 function generate(){
-  S.step='gen';sync();const m=S.mix,A=m.A,B=m.B;
-  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,len:3200+m.diff*600,items:3,enemyMul:1,speed:4.2,jump:12.5,
-    night:m.look==='dark'||(m.look!=='sunny'&&!!A.night),dream:m.look==='dream',wild:m.look==='wild',mode:m.mode,type:m.type,enemy:m.enemy};
-  const title=m.custom?cap(A.world):`${cap(m.main)}: ${cap(A.world)}`;
-  Promise.all([aiSpec(),new Promise(r=>setTimeout(r,2600))]).then(([sp])=>{
-    G={title,A,B,source:'trefwoorden'};if(sp)applySpec(sp);
+  S.step='gen';sync();const m=S.mix;
+  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode,type:m.type,enemy:m.enemy,look:m.look};
+  const base=localSpec();
+  const ask=SERVER&&NET.ai?post('/api/generate',{interests:m.words,choices:choiceLabels()},45000):Promise.resolve({ok:0,reason:SERVER?'geen API-sleutel op de server':'losse preview zonder server'});
+  Promise.all([ask,new Promise(r=>setTimeout(r,2600))]).then(([res])=>{
+    G={spec:res.ok?normSpec(res.spec,base):base,source:res.ok?`Claude (${res.source||'AI'})`:'trefwoorden',reason:res.ok?'':res.reason};
+    if(!res.ok)console.warn('AI-GameBuilder: reservegenerator gebruikt:',res.reason);
     buildLevel();S.step='play';sync();loop()});
 }
-// Vraag de server om een speldescriptie van Claude. Lukt dat niet, dan blijft de trefwoorden-versie staan.
-async function aiSpec(){if(!SERVER||!NET.ai)return null;
-  const lab=k=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(S.mix[k]))?.t;
-  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
-    const r=await fetch('/api/generate',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,
-      body:JSON.stringify({interests:S.mix.words,choices:{modus:lab('mode'),soort:lab('type'),sfeer:lab('look'),vijanden:lab('enemy'),moeilijkheid:lab('diff')}})});
-    clearTimeout(tm);return r.ok?await r.json():null}catch(e){return null}}
-function applySpec(sp){const hx=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:d,t=(v,d,n=60)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):d,c=sp.colors||{},it=sp.collectible||{};
-  const SH=['star','ball','coin','diamond','heart','tri','note','ring'];
-  G.A={...G.A,label:t(sp.theme_label,G.A.label,30),world:t(sp.world_name,G.A.world),enemy:t(sp.enemy_name,G.A.enemy,40),
-    sky:[hx(c.sky_top,G.A.sky[0]),hx(c.sky_bottom,G.A.sky[1])],ground:hx(c.ground,G.A.ground),plat:hx(c.platform,G.A.plat),hill:hx(c.hills,G.A.hill)};
-  G.B={...G.B,item:t(it.singular,G.B.item,30),items:t(it.plural,G.B.items,30),shape:SH.includes(it.shape)?it.shape:G.B.shape,ic:hx(it.color,G.B.ic)};
-  S.mix.A=G.A;S.mix.B=G.B;G.title=t(sp.title,G.title,70);G.intro=t(sp.intro,'',300);G.source='Claude ('+t(sp.source,'AI',40)+')';
-  if(S.mix.look!=='dark'&&S.mix.look!=='sunny')S.cfg.night=!!sp.night;
-}
 const GY=370,VW=768,VH=432;
-function mkEnemy(r,c,x,w,df){const t=c.enemy,v=(.8+r()*.8)*df*(r()<.5?-1:1);
-  const e={t,x:x+w/2,y:GY-28,w:32,h:28,min:x+10,max:x+w-42,v,alive:1,ph:r()*6,vy:0};
-  if(t==='fly'){e.base=GY-70-r()*50;e.y=e.base}return e}
+function physics(){const p=G.spec.physics,g={low:.42,normal:.62,high:.82}[p.gravity],h={low:105,normal:130,high:165}[p.jump];
+  return {g,jv:Math.sqrt(2*g*h),spd:{slow:3.3,normal:4.2,fast:5.3}[p.speed]}}
 function buildLevel(){
-  const c=S.cfg,r=rng(c.seed),df=[.6,1,1.3][c.diff],want=c.enemy!=='none'&&c.enemyMul>0;
-  const ech=(c.type==='defeat'?.75:.35+c.diff*.25)*c.enemyMul;
-  const L={segs:[],plats:[],items:[],enemies:[],end:0};let x=0;L.segs.push({x:0,y:GY,w:640});x=640;
-  while(x<c.len){x+=r()<.35+c.diff*.15+(c.wild?.3:0)?70+r()*60*df:0;const w=260+r()*420;L.segs.push({x,y:GY,w});
-    if(want&&w>320&&r()<ech)L.enemies.push(mkEnemy(r,c,x,w,df));
-    if(want&&c.enemyMul>1.4&&w>300)L.enemies.push(mkEnemy(r,c,x,w,df));
-    x+=w}
+  const c=S.cfg,sp=G.spec,r=rng(c.seed),df=[.7,1,1.25][c.diff];G.P=physics();const P=G.P;
+  const reach=P.spd*2*P.jv/P.g,maxGap=Math.min(160,reach*.62);
+  G.night=c.look==="dark"?true:c.look==="sunny"?false:sp.night;
+  const L={segs:[],plats:[],items:[],enemies:[],spikes:[],lava:[],boxes:[],signs:[]};
+  const es={small:[24,20],normal:[32,28],big:[44,38]}[sp.enemy.size],ev={slow:.6,normal:1,fast:1.5}[sp.enemy.speed]*df;
+  const want=c.enemy!=='none'&&c.enemyMul>0;let x=0,pu=0;L.segs.push({x:0,y:GY,w:500});x=500;
+  const addEnemy=(s)=>{const w=es[0],h=es[1],e={t:c.enemy==='none'?'walk':c.enemy,x:s.x+20+r()*(s.w-40-w),y:GY-h,w,h,min:s.x+6,max:s.x+s.w-w-6,v:(.8+r()*.6)*ev*(r()<.5?-1:1),alive:1,ph:r()*6,vy:0};
+    if(e.t==='fly'){e.base=GY-60-r()*50;e.y=e.base}L.enemies.push(e)};
+  for(const z of sp.zones){const zx=x,end=zx+ZLEN[z.length];L.signs.push({x:zx+20,name:z.name});const segs=[];
+    if(z.ground==='solid'){segs.push({x,y:GY,w:end-x})}
+    else while(x<end-60){const w=Math.min(end-x,z.ground==='islands'?110+r()*90:200+r()*240);segs.push({x,y:GY,w});x+=w;if(x>=end-60)break;
+      const gap=Math.min(maxGap,(z.ground==='islands'?70+r()*40:60+r()*55)*df);if(z.hazard==='lava')L.lava.push({x,w:gap});x+=gap}
+    if(segs.length){const l=segs[segs.length-1];l.w=Math.max(l.w,end-l.x)}x=end;L.segs.push(...segs);
+    const np={few:2,many:5,stairs:4,moving:3}[z.platforms],zw=end-zx,zp=[];
+    for(let i=0;i<np;i++){let p;
+      if(z.platforms==='stairs')p={x:zx+120+i*115,y:GY-55-i*40,w:95};
+      else{p={x:zx+(i+.5)*zw/np-55,y:GY-55-r()*40,w:90+r()*60};if(z.platforms==='moving'){p.mv=1;p.x0=p.x;p.rng=50+r()*40;p.sp=.015+r()*.015;p.ph=r()*6;p.dx=0}}
+      zp.push(p)}L.plats.push(...zp);
+    for(let i=0;i<z.items;i++){if(zp.length&&i%2===0){const p=zp[(i/2|0)%zp.length];L.items.push({x:p.x+15+r()*(p.w-30),y:p.y-30,got:0,pl:p.mv?p:null,ox:0})}
+      else{const ix=zx+40+r()*(zw-80),over=segs.some(s=>ix>s.x&&ix<s.x+s.w);L.items.push({x:ix,y:over?GY-40:GY-115,got:0})}}
+    L.items.filter(it=>it.pl).forEach(it=>it.ox=it.x-it.pl.x);
+    if(want){const big=segs.filter(s=>s.w>=150);for(let i=0;i<Math.round(z.enemies*c.enemyMul)&&big.length;i++)addEnemy(big[i%big.length])}
+    if(z.hazard==='spikes')segs.filter(s=>s.w>=220).slice(0,2).forEach(s=>L.spikes.push({x:s.x+s.w*(.35+r()*.3),w:36}));
+    if(z.powerup&&sp.powerups.length)L.boxes.push({x:zx+zw/2-13,y:GY-95,kind:sp.powerups[pu++%sp.powerups.length].kind,got:0});
+  }
+  if(c.type==='defeat'){const big=L.segs.filter(s=>s.w>=150&&s.x>400);while(L.enemies.length<3&&big.length)addEnemy(big[L.enemies.length%big.length])}
   L.segs.push({x,y:GY,w:520});L.end=x+320;L.width=x+520;
-  for(let px=520;px<c.len;px+=(c.dream?150:230)+r()*220){const y=GY-78-r()*42-(c.dream&&r()<.4?60:0),w=110+r()*110;L.plats.push({x:px,y,w});
-    for(let i=0;i<c.items;i++)L.items.push({x:px+(i+1)*w/(c.items+1),y:y-34,got:0});}
-  L.segs.forEach(s=>{if(s.w>300&&r()<.6)L.items.push({x:s.x+s.w/2,y:GY-40,got:0})});
   G.L=L;G.total=L.items.length;resetRun();
 }
-function resetRun(){G.got=0;G.t0=performance.now();G.won=0;G.cam=0;G.L.items.forEach(i=>i.got=0);G.L.enemies.forEach(e=>{e.alive=1;if(e.t==='jump'){e.y=GY-28;e.vy=0}});
-  G.ps=S.players.map((p,i)=>({id:p.id,color:p.color,name:p.name,x:60+i*40,y:GY-34,w:28,h:34,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1,score:0,kills:0}));
+function resetRun(){G.got=0;G.t0=performance.now();G.won=0;G.cam=0;G.slow=0;G.toast=null;
+  G.L.items.forEach(i=>i.got=0);G.L.boxes.forEach(b=>b.got=0);G.L.enemies.forEach(e=>{e.alive=1;if(e.t==='jump'){e.y=GY-e.h;e.vy=0}});
+  G.ps=S.players.map((p,i)=>({id:p.id,color:p.color,name:p.name,x:60+i*40,y:GY-34,w:28,h:34,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1,score:0,kills:0,fx:{speed:0,sj:0,mag:0,dbl:0},shield:0,jPrev:0,dj:0,plat:null}));
   $('over')?.classList.remove('on');}
 const team=()=>G.ps.reduce((s,p)=>s+p.score,0);
 const goalType=()=>S.cfg.type==='defeat'&&!G.L.enemies.length?'race':S.cfg.type;
+const toast=t=>G.toast={t,n:150};
+function givePU(p,kind){const pu=G.spec.powerups.find(x=>x.kind===kind)||{name:PU_NAME[kind],description:PU_DESC[kind]};
+  if(kind==='shield')p.shield=1;else if(kind==='slow_enemies')G.slow=480;else p.fx[{speed:'speed',super_jump:'sj',magnet:'mag',double_jump:'dbl'}[kind]]=600;
+  p.score+=20;toast(`${p.name}: ${pu.name}! ${pu.description}`)}
 const keys={};
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.length===1?e.key.toLowerCase():e.key]=1;if(S.step==='play'&&e.key.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=0});
 function step(){
-  const c=S.cfg,L=G.L,surf=L.segs.concat(L.plats),gt=goalType();if(G.won)return;
+  const c=S.cfg,L=G.L,P=G.P,gt=goalType(),sp=G.spec;if(G.won)return;
+  for(const pl of L.plats)if(pl.mv){pl.ph+=pl.sp;const nx=pl.x0+Math.sin(pl.ph)*pl.rng;pl.dx=nx-pl.x;pl.x=nx}
+  for(const it of L.items)if(it.pl&&!it.got)it.x=it.pl.x+it.ox;
+  const surf=L.segs.concat(L.plats);
   G.ps.forEach((p,i)=>{const k=KEYS[i],inp=input[p.id]||{};
-    const l=keys[k[0]]||inp.l,r=keys[k[1]]||inp.r,j=keys[k[2]]||inp.j;
-    p.vx=(r?1:0)-(l?1:0);if(p.vx)p.face=p.vx;p.vx*=c.speed;p.vy=Math.min(p.vy+.62,14);
-    if(j&&p.on){p.vy=-c.jump;p.on=0}
-    p.x=Math.max(G.cam,Math.min(L.width-p.w,p.x+p.vx));const pb=p.y+p.h;p.y+=p.vy;p.on=0;
-    if(p.vy>=0)for(const s of surf)if(p.x+p.w>s.x+2&&p.x<s.x+s.w-2&&pb<=s.y+1&&p.y+p.h>=s.y){p.y=s.y-p.h;p.vy=0;p.on=1;if(s.y===GY)p.safe=Math.max(s.x+4,Math.min(p.x,s.x+s.w-p.w-4))}
-    if(p.y>VH+60)hurt(p);if(p.inv)p.inv--;
-    for(const it of L.items)if(!it.got&&Math.abs(p.x+14-it.x)<24&&Math.abs(p.y+17-it.y)<28){it.got=1;G.got++;p.score+=10}
+    const l=keys[k[0]]||inp.l,r=keys[k[1]]||inp.r,j=!!(keys[k[2]]||inp.j),jp=j&&!p.jPrev;p.jPrev=j;
+    const spd=P.spd*(p.fx.speed?1.5:1),jv=P.jv*(p.fx.sj?1.25:1);
+    p.vx=(r?1:0)-(l?1:0);if(p.vx)p.face=p.vx;p.vx*=spd;p.vy=Math.min(p.vy+P.g,15);
+    if(j&&p.on){p.vy=-jv;p.on=0;p.dj=0}
+    else if(jp&&!p.on&&!p.dj&&(sp.physics.double_jump||p.fx.dbl)){p.vy=-jv*.85;p.dj=1}
+    if(p.on&&p.plat)p.x+=p.plat.dx||0;
+    p.x=Math.max(G.cam,Math.min(L.width-p.w,p.x+p.vx));const pb=p.y+p.h;p.y+=p.vy;p.on=0;p.plat=null;
+    if(p.vy>=0)for(const s of surf)if(p.x+p.w>s.x+2&&p.x<s.x+s.w-2&&pb<=s.y+1&&p.y+p.h>=s.y){p.y=s.y-p.h;p.vy=0;p.on=1;p.dj=0;if(s.mv)p.plat=s;if(s.y===GY)p.safe=Math.max(s.x+4,Math.min(p.x,s.x+s.w-p.w-4))}
+    if(p.y>VH+60)hurt(p);if(p.inv)p.inv--;for(const f in p.fx)if(p.fx[f])p.fx[f]--;
+    for(const s of L.spikes)if(p.x+p.w>s.x+6&&p.x<s.x+s.w-6&&p.y+p.h>=GY-12&&p.y+p.h<=GY+1&&!p.inv)hurt(p);
+    for(const it of L.items){if(it.got)continue;if(p.fx.mag&&Math.hypot(p.x+14-it.x,p.y+17-it.y)<170){it.pl=null;it.x+=(p.x+14-it.x)*.12;it.y+=(p.y+17-it.y)*.12}
+      if(Math.abs(p.x+14-it.x)<24&&Math.abs(p.y+17-it.y)<28){it.got=1;G.got++;p.score+=10}}
+    for(const b of L.boxes)if(!b.got&&p.x+p.w>b.x&&p.x<b.x+26&&p.y<b.y+26&&p.y+p.h>b.y){b.got=1;givePU(p,b.kind)}
     for(const e of L.enemies)if(e.alive&&p.x+p.w>e.x&&p.x<e.x+e.w&&p.y+p.h>e.y&&p.y<e.y+e.h){
       if(p.vy>0&&pb<=e.y+12){e.alive=0;p.vy=-9;p.score+=50;p.kills++}else if(!p.inv)hurt(p)}
     if(gt==='race'&&p.x>=L.end)finish(p);
   });
-  L.enemies.forEach(e=>{if(!e.alive)return;e.x+=e.v;if(e.x<e.min||e.x>e.max)e.v*=-1;
-    if(e.t==='fly'){e.ph+=.05;e.y=e.base+Math.sin(e.ph)*30}
-    if(e.t==='jump'){e.vy+=.5;e.y+=e.vy;if(e.y>=GY-28){e.y=GY-28;e.vy=0;if((e.ph+=1)%70<1)e.vy=-10}}});
-  if(gt==='collect'&&(performance.now()-G.t0>60000||G.got===G.total))finish();
+  const sm=G.slow?.4:1;if(G.slow)G.slow--;if(G.toast&&!--G.toast.n)G.toast=null;
+  L.enemies.forEach(e=>{if(!e.alive)return;
+    if(sp.enemy.chases){const t=G.ps.reduce((a,p)=>Math.abs(p.x-e.x)<Math.abs(a.x-e.x)?p:a,G.ps[0]);if(t&&Math.abs(t.x-e.x)<260)e.v=Math.abs(e.v)*Math.sign(t.x-e.x||1)}
+    e.x+=e.v*sm;if(e.x<e.min){e.x=e.min;e.v=Math.abs(e.v)}if(e.x>e.max){e.x=e.max;e.v=-Math.abs(e.v)}
+    if(e.t==='fly'){e.ph+=.05*sm;e.y=e.base+Math.sin(e.ph)*30}
+    if(e.t==='jump'){e.vy+=.5*sm;e.y+=e.vy*sm;if(e.y>=GY-e.h){e.y=GY-e.h;e.vy=0;if((e.ph+=1)%70<1)e.vy=-10}}});
+  if(gt==='collect'&&(performance.now()-G.t0>sp.goal.time_limit_seconds*1000||G.got===G.total))finish();
   if(gt==='defeat'&&L.enemies.every(e=>!e.alive))finish();
   const lead=Math.max(...G.ps.map(p=>p.x));G.cam=Math.max(G.cam,Math.min(lead-300,L.width-VW));
 }
-function hurt(p){let nx=Math.max(p.safe,G.cam+20);const sg=G.L.segs.find(s=>s.x+s.w-p.w>nx);if(sg&&sg.x>nx)nx=sg.x+10;p.x=nx;p.y=GY-120;p.vy=0;p.inv=90;p.score=Math.max(0,p.score-20)}
+function hurt(p){if(p.shield){p.shield=0;p.inv=60;p.vy=-7;toast(`${p.name}: schild gebroken!`);return}
+  let nx=Math.max(p.safe,G.cam+20);const sg=G.L.segs.find(s=>s.x+s.w-p.w>nx);if(sg&&sg.x>nx)nx=sg.x+10;p.x=nx;p.y=GY-120;p.vy=0;p.inv=90;p.score=Math.max(0,p.score-20)}
 function finish(first){G.won=1;const t=((performance.now()-G.t0)/1000).toFixed(1),gt=goalType();
   if(first)first.score+=Math.max(50,300-Math.round(t*5));
   if(S.cfg.mode==='pvp'){const rank=G.ps.slice().sort((a,b)=>b.score-a.score),w=gt==='race'?first:rank[0];
     $('oh').textContent=`${w.name} wint!`;$('otxt').textContent=rank.map((p,i)=>`${i+1}. ${p.name}: ${p.score}`).join(' · ')+` · ${t} s`}
-  else{$('oh').textContent=gt==='collect'?'Tijd is om!':'Jullie hebben het gehaald!';$('otxt').textContent=`Teamscore ${team()} · ${G.got} van ${G.total} ${G.B.items} · ${t} seconden`}
+  else{$('oh').textContent=gt==='collect'?'Tijd is om!':'Jullie hebben het gehaald!';$('otxt').textContent=`Teamscore ${team()} · ${G.got} van ${G.total} ${G.spec.collectible.plural} · ${t} seconden`}
   $('over').classList.add('on');updHud()}
-function updHud(){if(!G||!$('hs'))return;$('gtitle').textContent=G.title;
+function updHud(){if(!G||!$('hs'))return;const sp=G.spec;$('gtitle').textContent=sp.title;
   $('hs').innerHTML=S.cfg.mode==='pvp'?G.ps.map(p=>`<span class="sc"><i class="dot" style="background:${p.color}"></i><b>${p.score}</b></span>`).join(' '):`Teamscore <b>${team()}</b>`;
-  const gt=goalType();$('hiw').innerHTML=gt==='defeat'?`Vijanden over <b>${G.L.enemies.filter(e=>e.alive).length}</b>`:`${esc(cap(G.B.items))} <b>${G.got}/${G.total}</b>`;
-  const el=(performance.now()-G.t0)/1000;if(!G.won){$('htl').innerHTML=gt==='collect'?`Nog <b>${Math.max(0,Math.ceil(60-el))}</b>s`:`Tijd <b>${Math.floor(el)}</b>s`}
+  const gt=goalType();$('hiw').innerHTML=gt==='defeat'?`Vijanden over <b>${G.L.enemies.filter(e=>e.alive).length}</b>`:`${esc(cap(sp.collectible.plural))} <b>${G.got}/${G.total}</b>`;
+  const el=(performance.now()-G.t0)/1000;if(!G.won){$('htl').innerHTML=gt==='collect'?`Nog <b>${Math.max(0,Math.ceil(sp.goal.time_limit_seconds-el))}</b>s`:`Tijd <b>${Math.floor(el)}</b>s`}
   $('keys').textContent='Toetsenbord: '+S.players.map((p,i)=>`${p.name}: ${KEYTXT[i]}`).join(' · ')+'. Of gebruik de telefoons.'}
-
-function spec(){const c=S.cfg,lab=(k,v)=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(v))?.t;
-  return{titel:G.title,interesses:S.mix.words,wereld:{naam:G.A.world,thema:G.A.label,sfeer:lab('look',S.mix.look),nacht:c.night},
-  spelregels:{modus:lab('mode',c.mode),soort:lab('type',c.type),doel:goalText()},
-  verzamel:{naam:G.B.items,vorm:G.B.shape,kleur:G.B.ic},vijanden:{naam:G.A.enemy,soort:lab('enemy',c.enemy),aantal:G.L.enemies.length},moeilijkheid:DIFF[c.diff],
-  level:{seed:c.seed,lengte:Math.round(G.L.width),platforms:G.L.plats.length},physics:{snelheid:c.speed,sprong:c.jump},spelers:S.players.map(p=>p.name),bron:G.source}}
-function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify(spec(),null,2)}
+function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify({bron:G.source,...(G.reason?{reden_reserve:G.reason}:{}),keuzes:choiceLabels(),interesses:S.mix.words,ontwerp:G.spec},null,2)}
 // --- tekenen ---
 function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
   if(s==='ring'){x.strokeStyle=col;x.lineWidth=4;x.arc(y[0],y[1],r*.7,0,7);x.stroke();return}
@@ -436,51 +499,76 @@ function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
   else if(s==='note'){x.ellipse(y[0]-3,y[1]+6,r*.6,r*.45,-.4,0,7);x.fill();x.fillRect(y[0]+2,y[1]-r,3,r+6);x.beginPath();x.moveTo(y[0]+5,y[1]-r);x.lineTo(y[0]+12,y[1]-r+6);x.lineTo(y[0]+5,y[1]-r+8)}
   else x.arc(y[0],y[1],r,0,7);
   x.fill();if(s==='coin'||s==='ball'){x.strokeStyle='rgba(0,0,0,.25)';x.lineWidth=2;x.stroke()}}
+function backdrop(x,type,cam,col,tm){x.fillStyle=col;const o=(cam*.3)%260;
+  for(let i=-1;i<6;i++){const bx=i*260-o,h=(i*53%70+70);x.beginPath();
+    if(type==='mountains'){x.moveTo(bx-40,GY+10);x.lineTo(bx+90,GY-150-h*.6);x.lineTo(bx+220,GY+10)}
+    else if(type==='city'){x.rect(bx,GY-90-h,70,200);x.rect(bx+90,GY-50-h*.6,55,200);x.rect(bx+165,GY-120-h*.4,60,200)}
+    else if(type==='trees'){for(const d of [0,110]){x.rect(bx+d+26,GY-60,12,80);x.moveTo(bx+d+32+50,GY-70);x.arc(bx+d+32,GY-80-h*.3,50,0,7)}}
+    else if(type==='crystals'){for(const d of [0,80,150]){x.moveTo(bx+d,GY+10);x.lineTo(bx+d+18,GY-60-h*(d?0.7:1.2));x.lineTo(bx+d+36,GY+10)}}
+    else if(type==='waves'){x.moveTo(bx,GY+10);for(let k=0;k<=260;k+=10)x.lineTo(bx+k,GY-40+Math.sin((bx+k)/40+tm*1.5)*10);x.lineTo(bx+260,GY+10)}
+    else if(type==='clouds'){x.save();x.globalAlpha=.6;x.fillStyle='#fff';x.ellipse(bx+80,90+(i*37%60),60,20,0,0,7);x.fill();x.restore();x.beginPath();x.arc(bx,GY+40,130,Math.PI,0)}
+    else x.arc(bx,GY+40,140+(i*37%60),Math.PI,0);
+    x.fill()}}
 function draw(){
-  const cv=$('cv');if(!cv||!G)return;const x=cv.getContext('2d');x.setTransform(1.25,0,0,1.25,0,0);const A=G.A,cam=G.cam,c=S.cfg,night=c.night,tm=performance.now()/1000;
-  const sky=night?['#05061a','#1a1f4a']:c.dream?['#ffd6ff','#bde0fe']:A.sky;
-  const g=x.createLinearGradient(0,0,0,VH);g.addColorStop(0,sky[0]);g.addColorStop(1,sky[1]);x.fillStyle=g;x.fillRect(0,0,VW,VH);
+  const cv=$('cv');if(!cv||!G)return;const x=cv.getContext('2d');x.setTransform(1.25,0,0,1.25,0,0);const sp=G.spec,co=sp.colors,cam=G.cam,night=G.night,tm=performance.now()/1000;
+  const g=x.createLinearGradient(0,0,0,VH);g.addColorStop(0,night?'#05061a':co.sky_top);g.addColorStop(1,night?'#1a1f4a':co.sky_bottom);x.fillStyle=g;x.fillRect(0,0,VW,VH);
   if(night){x.fillStyle='#fff';for(let i=0;i<60;i++){x.globalAlpha=.4+.4*Math.sin(tm*2+i);x.fillRect(((i*157-cam*.1)%VW+VW)%VW,(i*89)%260,2,2)}x.globalAlpha=1}
-  x.fillStyle=night?'#151a3d':c.dream?'#e7c6ff':A.hill;for(let i=-1;i<6;i++){const hx=i*260-(cam*.3)%260;x.beginPath();x.arc(hx,GY+40,140+(i*37%60),Math.PI,0);x.fill()}
+  backdrop(x,sp.backdrop,cam,night?'#151a3d':co.hills,tm);
   x.save();x.translate(-cam,0);
-  for(const s of G.L.segs){if(s.x+s.w<cam||s.x>cam+VW)continue;x.fillStyle=A.ground;x.fillRect(s.x,s.y,s.w,100);x.fillStyle='rgba(255,255,255,.25)';x.fillRect(s.x,s.y,s.w,6)}
-  for(const p of G.L.plats){x.fillStyle=A.plat;x.beginPath();x.roundRect(p.x,p.y,p.w,18,8);x.fill();x.fillStyle='rgba(0,0,0,.18)';x.fillRect(p.x+6,p.y+14,p.w-12,4)}
-  for(const it of G.L.items)if(!it.got)shape(x,G.B.shape,[it.x,it.y+Math.sin(tm*3+it.x)*4],11,G.B.ic);
-  for(const e of G.L.enemies){if(!e.alive)continue;x.fillStyle=night?'#ff5d73':'#3b2a4a';x.beginPath();x.roundRect(e.x,e.y,e.w,e.h,[14,14,4,4]);x.fill();
-    if(e.t==='fly'){x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.ellipse(e.x+4,e.y+4,10,5+Math.sin(tm*20)*3,-.5,0,7);x.ellipse(e.x+28,e.y+4,10,5+Math.sin(tm*20)*3,.5,0,7);x.fill()}
-    x.fillStyle='#fff';const d=e.v>0?4:-4;x.beginPath();x.arc(e.x+11+d,e.y+11,5,0,7);x.arc(e.x+22+d,e.y+11,5,0,7);x.fill();x.fillStyle='#000';x.fillRect(e.x+10+d*1.3,e.y+10,3,3);x.fillRect(e.x+21+d*1.3,e.y+10,3,3)}
-  if(goalType()==='race'){const f=G.L.end;x.fillStyle='#eee';x.fillRect(f,GY-180,6,180);x.fillStyle='#ff5d73';x.beginPath();x.moveTo(f+6,GY-180);x.lineTo(f+70,GY-160+Math.sin(tm*4)*4);x.lineTo(f+6,GY-140);x.fill()}
+  for(const l of G.L.lava){const lg=x.createLinearGradient(0,GY+20,0,VH);lg.addColorStop(0,'#ffb703');lg.addColorStop(1,'#d62828');x.fillStyle=lg;x.fillRect(l.x,GY+22+Math.sin(tm*3+l.x)*3,l.w,VH)}
+  for(const s of G.L.segs){if(s.x+s.w<cam||s.x>cam+VW)continue;x.fillStyle=co.ground;x.fillRect(s.x,s.y,s.w,100);x.fillStyle='rgba(255,255,255,.25)';x.fillRect(s.x,s.y,s.w,6)}
+  x.fillStyle='#e5e5e5';for(const s of G.L.spikes){x.beginPath();for(let k=0;k<s.w;k+=12){x.moveTo(s.x+k,GY);x.lineTo(s.x+k+6,GY-14);x.lineTo(s.x+k+12,GY)}x.fill()}
+  x.font='700 12px Nunito,sans-serif';x.textAlign='left';
+  for(const s of G.L.signs){x.fillStyle='#6b4f2a';x.fillRect(s.x,GY-46,5,46);const tw=x.measureText(s.name).width+14;x.fillStyle='#f6e7c1';x.fillRect(s.x-4,GY-66,tw,20);x.fillStyle='#3b2a1a';x.fillText(s.name,s.x+3,GY-52)}
+  for(const p of G.L.plats){x.fillStyle=co.platform;x.beginPath();x.roundRect(p.x,p.y,p.w,18,8);x.fill();x.fillStyle='rgba(0,0,0,.18)';x.fillRect(p.x+6,p.y+14,p.w-12,4)}
+  for(const b of G.L.boxes){if(b.got)continue;const by=b.y+Math.sin(tm*3)*3;x.fillStyle=co.accent;x.beginPath();x.roundRect(b.x,by,26,26,6);x.fill();x.fillStyle='#fff';x.font='800 18px Nunito,sans-serif';x.textAlign='center';x.fillText('?',b.x+13,by+19)}
+  for(const it of G.L.items)if(!it.got)shape(x,sp.collectible.shape,[it.x,it.y+Math.sin(tm*3+it.x)*4],11,sp.collectible.color);
+  for(const e of G.L.enemies){if(!e.alive)continue;x.fillStyle=co.enemy;x.beginPath();x.roundRect(e.x,e.y,e.w,e.h,[e.w*.45,e.w*.45,4,4]);x.fill();
+    if(e.t==='fly'){x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.ellipse(e.x+2,e.y+4,10,5+Math.sin(tm*20)*3,-.5,0,7);x.ellipse(e.x+e.w-2,e.y+4,10,5+Math.sin(tm*20)*3,.5,0,7);x.fill()}
+    const d=e.v>0?3:-3,ey=e.y+e.h*.38,r=Math.max(3,e.w*.14);x.fillStyle='#fff';x.beginPath();x.arc(e.x+e.w*.33+d,ey,r,0,7);x.arc(e.x+e.w*.68+d,ey,r,0,7);x.fill();x.fillStyle='#000';x.fillRect(e.x+e.w*.33+d*1.3-1,ey-1,3,3);x.fillRect(e.x+e.w*.68+d*1.3-1,ey-1,3,3)}
+  if(goalType()==='race'){const f=G.L.end;x.fillStyle='#eee';x.fillRect(f,GY-180,6,180);x.fillStyle=co.accent;x.beginPath();x.moveTo(f+6,GY-180);x.lineTo(f+70,GY-160+Math.sin(tm*4)*4);x.lineTo(f+6,GY-140);x.fill()}
   x.font='800 14px Nunito,sans-serif';x.textAlign='center';
   for(const p of G.ps){if(p.inv&&(p.inv>>3)%2)continue;x.fillStyle='rgba(0,0,0,.2)';x.fillRect(p.x+2,p.y+p.h-2,p.w,4);
+    if(p.shield||p.fx.speed||p.fx.sj||p.fx.mag||p.fx.dbl){x.strokeStyle=co.accent;x.lineWidth=3;x.beginPath();x.arc(p.x+p.w/2,p.y+p.h/2,26,0,7);x.stroke()}
     x.fillStyle=p.color;x.beginPath();x.roundRect(p.x,p.y,p.w,p.h,9);x.fill();x.fillStyle='rgba(255,255,255,.35)';x.fillRect(p.x+4,p.y+3,p.w-8,4);
     x.fillStyle='#fff';x.fillRect(p.x+(p.face>0?14:4),p.y+9,8,9);x.fillStyle='#13203a';x.fillRect(p.x+(p.face>0?18:5),p.y+11,4,5);
     x.fillStyle=night?'#fff':'#13203a';x.fillText(p.name,p.x+p.w/2,p.y-8)}
   x.restore();
+  if(G.toast){x.font='800 16px Nunito,sans-serif';x.textAlign='center';const tw=Math.min(VW-40,x.measureText(G.toast.t).width+28);x.fillStyle='rgba(10,16,32,.85)';x.beginPath();x.roundRect(VW/2-tw/2,14,tw,34,12);x.fill();x.fillStyle='#ffd23f';x.fillText(G.toast.t,VW/2,37,VW-60)}
 }
 let looping=0;function loop(){if(looping)return;looping=1;let last=performance.now(),acc=0,ht=0;
   const fr=now=>{if(S.step!=='play'||!G){looping=0;return}acc+=Math.min(100,now-last);last=now;while(acc>=16.7){step();acc-=16.7}draw();if(now-ht>250){updHud();ht=now}requestAnimationFrame(fr)};requestAnimationFrame(fr)}
 
-// --- AI-wensen (trefwoorden) ---
-function say(t,me){const lg=$('log');if(!lg)return;if(me){const d=document.createElement('div');d.className='me';d.textContent=me;lg.append(d)}const d=document.createElement('div');d.textContent=t;lg.append(d);lg.scrollTop=1e9}
-function wish(raw){const t=raw.toLowerCase(),c=S.cfg,has=(...w)=>w.some(x=>t.includes(x));let out=[],rebuild=0;
-  const th=themeOf(t)||Object.keys(THEMES).find(k=>t.includes(THEMES[k].item));
-  if(has('nieuw level','ander level','opnieuw genereren')){c.seed=Math.random()*1e9|0;rebuild=1;out.push('Ik heb een gloednieuw level gebouwd.')}
-  if(has('moeilijk','pittig','chaos','harder')&&c.diff<2){c.diff++;rebuild=1;out.push(`Het wordt ${DIFF[c.diff].toLowerCase()}: meer gaten en snellere ${G.A.enemy}.`)}
+// --- Wensen: knoppen direct, getypte wensen via Claude (met trefwoorden als reserve) ---
+function say(t,me){const lg=$('log');if(!lg)return null;if(me){const d=document.createElement('div');d.className='me';d.textContent=me;lg.append(d)}const d=document.createElement('div');d.textContent=t;lg.append(d);lg.scrollTop=1e9;return d}
+async function typedWish(v){
+  if(!(SERVER&&NET.ai))return say(wish(v)+' (zonder AI, met trefwoorden)',v);
+  const el=say('Claude denkt na…',v);
+  const res=await post('/api/wish',{wish:v,spec:G.spec,choices:choiceLabels()},45000);
+  if(res.ok&&res.spec){G.spec=normSpec(res.spec,G.spec);G.source=`Claude (${res.source||'AI'})`;buildLevel();updHud();showJson();el.textContent=res.reply||'Aangepast!'}
+  else{console.warn('AI-GameBuilder: wens via trefwoorden:',res.reason);el.textContent=`Claude kon dit niet (${res.reason}). Met trefwoorden: ${wish(v)}`}
+}
+function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has=(...w)=>w.some(x=>t.includes(x)),up=(v,l)=>l[Math.min(l.length-1,l.indexOf(v)+1)],down=(v,l)=>l[Math.max(0,l.indexOf(v)-1)];
+  let out=[],rebuild=0;const th=themeOf(t)||Object.keys(THEMES).find(k=>t.includes(THEMES[k].item));
+  if(has('nieuw level','ander level','opnieuw genereren')){c.seed=Math.random()*1e9|0;rebuild=1;out.push('Ik heb een nieuw level gebouwd met dezelfde zones.')}
+  if(has('moeilijk','pittig','chaos','harder')&&c.diff<2){c.diff++;rebuild=1;out.push(`Het wordt ${DIFF[c.diff].toLowerCase()}: grotere gaten en snellere ${sp.enemy.name}.`)}
   if(has('makkelijk','rustig','simpel')&&c.diff>0){c.diff--;rebuild=1;out.push(`Rustiger aan: niveau ${DIFF[c.diff].toLowerCase()}.`)}
-  if(has('hoger','hoog spring','springen')){c.jump=Math.min(17,c.jump+1.5);out.push('Iedereen springt nu hoger.')}
-  if(has('sneller','snel')&&!has('langzaam')){c.speed=Math.min(7,c.speed+.8);out.push('Jullie rennen nu sneller.')}
-  if(has('langzaam','trager')){c.speed=Math.max(2.5,c.speed-.8);out.push('Iets rustiger lopen.')}
-  if(has('nacht','donker')){c.night=true;out.push('Het is nu nacht in '+G.A.world+'.')}
-  if(has('overdag','zonnig')){c.night=false;out.push('De zon is weer op.')}
+  if(has('dubbel')){ph.double_jump=true;out.push('Iedereen kan nu een dubbele sprong maken.')}
+  else if(has('hoger','hoog spring','springen')){ph.jump=up(ph.jump,['low','normal','high']);rebuild=1;out.push('Iedereen springt nu hoger.')}
+  if(has('maan','zwaartekracht','zweven')){ph.gravity='low';rebuild=1;out.push('Lage zwaartekracht: jullie zweven nu bijna.')}
+  if(has('sneller','snel')&&!has('langzaam')){ph.speed=up(ph.speed,['slow','normal','fast']);rebuild=1;out.push('Jullie rennen nu sneller.')}
+  if(has('langzaam','trager')){ph.speed=down(ph.speed,['slow','normal','fast']);rebuild=1;out.push('Iets rustiger lopen.')}
+  if(has('nacht','donker')){G.night=sp.night=true;c.look='eigen';out.push('Het is nu nacht in '+sp.world_name+'.')}
+  if(has('overdag','zonnig')){G.night=sp.night=false;c.look='eigen';out.push('De zon is weer op.')}
   if(has('tegen elkaar','pvp')){c.mode='pvp';out.push('Vanaf nu is het ieder voor zich: iedereen heeft een eigen score.')}
   else if(has('samen','pve','team')){c.mode='pve';out.push('Jullie spelen nu samen als team.')}
-  if(has('langer','lang level')){c.len+=1200;rebuild=1;out.push('Het level is langer geworden.')}
-  if(has('korter','kort level')){c.len=Math.max(2000,c.len-1000);rebuild=1;out.push('Het level is korter.')}
-  if(has('vijand')){if(has('minder','geen','weg')){c.enemyMul=has('geen','weg')?0:Math.max(0,c.enemyMul-.5);out.push('Minder vijanden.')}else{if(c.enemy==='none')c.enemy='walk';c.enemyMul=Math.min(2,c.enemyMul+.5);out.push(`Meer ${G.A.enemy}!`)}rebuild=1}
-  if(th&&has('meer')&&!has('vijand')){if(THEMES[th]!==G.B)G.B=S.mix.B=THEMES[th];c.items=Math.min(6,c.items+2);rebuild=1;out.push(`Meer ${G.B.items} om te verzamelen.`)}
-  else if(th&&THEMES[th]!==G.A&&!out.length){G.A=S.mix.A=THEMES[th];c.night=!!G.A.night;out.push(`Nieuwe wereld: ${G.A.world}, met ${G.A.enemy} als vijanden.`)}
+  if(has('langer','lang level')){sp.zones.push({...sp.zones[sp.zones.length-1],name:'De Extra Ronde'});rebuild=1;out.push('Er is een extra zone bij gekomen.')}
+  if(has('korter','kort level')&&sp.zones.length>2){sp.zones.pop();rebuild=1;out.push('Het level is een zone korter.')}
+  if(has('vijand')){if(has('minder','geen','weg')){c.enemyMul=has('geen','weg')?0:Math.max(0,c.enemyMul-.5);out.push('Minder vijanden.')}else{if(c.enemy==='none')c.enemy='walk';c.enemyMul=Math.min(2,c.enemyMul+.5);out.push(`Meer ${sp.enemy.name}!`)}rebuild=1}
+  if(th&&has('meer')&&!has('vijand')){const T=THEMES[th];sp.collectible={singular:T.item,plural:T.items,shape:T.shape,color:T.ic};sp.zones.forEach(z=>z.items=Math.min(8,z.items+2));rebuild=1;out.push(`Meer ${T.items} om te verzamelen.`)}
+  else if(th&&!out.length){const T=THEMES[th];Object.assign(sp,{world_name:T.world,theme_label:T.label,backdrop:THEME_BACK[th]});sp.colors={...sp.colors,sky_top:T.sky[0],sky_bottom:T.sky[1],ground:T.ground,platform:T.plat,hills:T.hill};sp.enemy.name=T.enemy;G.night=sp.night=!!T.night;c.look='eigen';out.push(`Nieuwe wereld: ${T.world}, met ${T.enemy} als vijanden.`)}
   if(rebuild)buildLevel();updHud();showJson();
-  return out.length?out.join(' '):'Die wens snap ik nog niet. Probeer bijvoorbeeld "moeilijker", "meer sterren", "tegen elkaar" of een thema zoals "zee".'}
+  return out.length?out.join(' '):'Die wens snap ik nog niet. Probeer bijvoorbeeld "moeilijker", "dubbele sprong", "maan", "meer sterren" of een thema zoals "zee".'}
 
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
 function onMsg(m){if(!m)return;

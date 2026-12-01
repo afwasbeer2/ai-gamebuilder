@@ -7,10 +7,15 @@ Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestj
 1. **Lobby**: het grote scherm toont een kamercode en een echte QR-code. Spelers scannen die met hun telefoon (max. 4).
 2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings".
 3. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel, hoe de wereld eruitziet, wat voor vijanden en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
-4. **AI bouwt het spel**: de server vraagt Claude (Haiku) om een speldescriptie in JSON: titel, wereld, kleuren, verzamelobjecten en vijanden. Het level wordt daarna procedureel gebouwd.
-5. **Spelen en aanpassen**: de telefoons worden controllers. Je kunt de AI wensen sturen zoals "moeilijker", "meer ringen" of "tegen elkaar".
+4. **AI ontwerpt het spel**: de server vraagt Claude (Haiku) om een volledig spelontwerp in JSON: verhaal en missie, wereld en achtergrond, kleuren, natuurkunde (zwaartekracht, snelheid, sprong, dubbele sprong), vijanden (grootte, snelheid, achtervolgen), power-ups met eigen namen, en 3 tot 6 levelzones met grond, platforms (trap, bewegend), gevaren (stekels, lava), vijanden en verzamelobjecten. De browser controleert dat ontwerp en bouwt er het level mee.
+5. **Spelen en aanpassen**: de telefoons worden controllers. De knoppen (moeilijker, nachtmodus, ...) werken direct. Een getypte wens, zoals "maak er een vulkaanwereld van", gaat naar Claude, die het ontwerp aanpast.
 
-Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde trefwoorden-generator.
+Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde reservegenerator. Tijdens het spelen zie je altijd een label: groen **"Ontworpen door Claude"** of oranje **"Reservegenerator"** met de reden.
+
+### Controleren of Claude echt meedoet
+
+- Open `/api/status` op je server (bijv. `https://jouw-app.onrender.com/api/status`). Daar moet `"ai": true` staan. Staat er `false`, dan leest de server geen `ANTHROPIC_API_KEY`. Bij `lastError` staat de laatste fout van Claude.
+- In de logs van de server (op Render: het tabblad **Logs**) zie je per spel `[generate] Claude ok in 3.1s` of `[generate] Claude mislukt: ...` met de reden.
 
 ## Techniek
 

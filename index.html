@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SamenSpel AI-gamebuilder</title>
+<title>AI-GameBuilder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
@@ -102,7 +102,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
 </head>
 <body>
 <header>
-  <div class="logo">Samen<b>Spel</b></div>
+  <div class="logo">AI-Game<b>Builder</b></div>
   <ol class="steps" id="steps"><li>1. Lobby</li><li>2. Vragen</li><li>3. AI bouwt</li><li>4. Spelen</li></ol>
 </header>
 <main>
@@ -173,7 +173,7 @@ const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>7)>>>0)%1e6)/1e6);
 const $=id=>document.getElementById(id);
 const isCtl=location.hash==='#controller';
-let chan=null;try{chan=new BroadcastChannel('samenspel')}catch(e){}
+let chan=null;try{chan=new BroadcastChannel('ai-gamebuilder')}catch(e){}
 
 // gedeelde staat (wordt naar echte controllers gestuurd)
 let S={step:'lobby',room:Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWZ'[Math.random()*18|0]).join(''),players:[],qi:0,qs:[],mix:null,cfg:null};
@@ -243,7 +243,7 @@ function renderStage(){
       <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=4?'disabled':''}>Speler toevoegen</button></form>
       <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>Start met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
       <p class="note">Prototype: telefoons zijn hiernaast gesimuleerd. Lokaal kun je ook <a href="#controller" target="_blank" style="color:var(--sun)">een echte controller in een nieuw tabblad</a> openen.</p>
-    </div><div class="code">${qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b>samenspel.nl</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
+    </div><div class="code">${qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b>ai-gamebuilder.nl</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
     $('joinf').onsubmit=e=>{e.preventDefault();addPlayer($('jname').value.trim())};
     $('start').onclick=()=>{buildQ0();S.qi=0;S.step='q';sync()};
   } else if(S.step==='q'){

@@ -1,4 +1,4 @@
-# SamenSpel: AI-gamebuilder (prototype)
+# AI-GameBuilder (prototype)
 
 Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestje) samen een 2D-platformspel maakt over hun gedeelde interesses. Het spel draait op één gedeeld scherm, spelers doen mee met hun telefoon als controller, en een AI-gids leidt de groep met vragen en keuzes.
 

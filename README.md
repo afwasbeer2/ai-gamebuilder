@@ -1,25 +1,54 @@
-# AI-GameBuilder (prototype)
+# AI-GameBuilder
 
-Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestje) samen een 2D-platformspel maakt over hun gedeelde interesses. Het spel draait op één gedeeld scherm, spelers doen mee met hun telefoon als controller, en een AI-gids leidt de groep met vragen en keuzes.
+Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestje) samen een 2D-platformspel maakt over hun gedeelde interesses. Het spel draait op één groot scherm, spelers doen mee met hun telefoon als controller, en een AI-gids leidt de groep met vragen en keuzes.
 
-## Wat zit er in dit eerste prototype
+## Hoe het werkt
 
-1. **Lobby**: kamercode en QR-code (gesimuleerd), spelers toevoegen (max. 4).
-2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings". De AI herkent daar een thema in (fantasy, ruimte, eten, sport, ...).
-3. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel (race, verzamelen, vijanden verslaan), hoe de wereld eruitziet, wat voor vijanden (lopers, vliegers, springers, geen) en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
-4. **AI bouwt het spel**: interesses en keuzes worden een speldescriptie (JSON) en een procedureel gegenereerd level.
-5. **Spelen en aanpassen**: met toetsenbord of telefoon-knoppen. Bij PvP heeft iedereen een eigen score. Je kunt de AI wensen sturen zoals "moeilijker", "meer ringen", "tegen elkaar" of "nachtmodus".
+1. **Lobby**: het grote scherm toont een kamercode en een echte QR-code. Spelers scannen die met hun telefoon (max. 4).
+2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings".
+3. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel, hoe de wereld eruitziet, wat voor vijanden en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
+4. **AI bouwt het spel**: de server vraagt Claude (Haiku) om een speldescriptie in JSON: titel, wereld, kleuren, verzamelobjecten en vijanden. Het level wordt daarna procedureel gebouwd.
+5. **Spelen en aanpassen**: de telefoons worden controllers. Je kunt de AI wensen sturen zoals "moeilijker", "meer ringen" of "tegen elkaar".
 
-De AI is in deze versie **gesimuleerd met sjablonen en trefwoorden**; er wordt nog geen taalmodel aangeroepen.
+Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde trefwoorden-generator.
 
-## Starten
+## Techniek
 
-Open `index.html` in een browser. Er is geen installatie of server nodig.
+| Onderdeel | Gebruikt |
+|---|---|
+| Server | Node.js + Express |
+| Telefoons koppelen | Socket.IO (kamers met een code van 4 letters) |
+| QR-code | `qrcode` |
+| AI | Claude API (`claude-haiku-5-5`) via `@anthropic-ai/sdk`, met structured outputs (`zod`) |
+| Game | Eigen canvas-engine in `public/index.html` |
+| Hosting | Render (zie `render.yaml`) |
 
-- Telefoons staan rechts als gesimuleerde controllers.
-- Echte tweede controller: open `index.html#controller` in een tweede tabblad van dezelfde browser (werkt via `BroadcastChannel`). Voor echte telefoons is later een kleine server met WebSockets nodig.
+De API-sleutel staat alleen op de server, nooit in de browser.
 
-### Toetsen
+## Lokaal starten
+
+Je hebt [Node.js](https://nodejs.org) 20 of nieuwer nodig.
+
+```bash
+npm install
+cp .env.example .env      # zet hierin je ANTHROPIC_API_KEY (optioneel)
+npm start
+```
+
+Open daarna `http://localhost:3000` op je laptop (het grote scherm). In de terminal staat ook het wifi-adres, bijvoorbeeld `http://192.168.1.20:3000`. Telefoons op **hetzelfde wifi-netwerk** kunnen de QR-code scannen en meedoen. Je kunt ook gesimuleerde spelers toevoegen op het grote scherm.
+
+Een API-sleutel maak je op [console.anthropic.com](https://console.anthropic.com) onder "API Keys". Zet de sleutel **nooit** in de code of op GitHub; `.env` staat in `.gitignore`.
+
+## Online zetten op Render
+
+1. Maak een account op [render.com](https://render.com) en koppel je GitHub.
+2. Kies **New → Blueprint** en selecteer deze repository. Render leest `render.yaml`.
+3. Vul bij de omgevingsvariabele `ANTHROPIC_API_KEY` je sleutel in.
+4. Na het deployen krijg je een adres zoals `https://ai-gamebuilder.onrender.com`. De QR-code gebruikt dat adres automatisch, zodat telefoons via mobiel internet mee kunnen doen.
+
+Let op: het gratis plan van Render valt na een tijdje stil in slaap; de eerste keer laden duurt dan zo'n halve minuut.
+
+## Toetsen (voor testen zonder telefoons)
 
 | Speler | Links | Rechts | Springen |
 |---|---|---|---|
@@ -28,9 +57,11 @@ Open `index.html` in een browser. Er is geen installatie of server nodig.
 | 3 | J | L | I |
 | 4 | F | H | T |
 
-## Mogelijke volgende stappen
+## Bestanden
 
-- Echte AI (bijv. Claude API) voor vragen, thema's en level-ontwerp in JSON.
-- Echte multiplayer met telefoons via een WebSocket-server en een echte QR-code.
-- Eigen interesses intypen in plaats van uit een lijst kiezen.
-- Tekeningen of foto's van de groep als sprites gebruiken.
+- `server.js`: webserver, kamers, QR-code en de Claude-aanroep
+- `public/index.html`: groot scherm, telefooncontroller (`/c/KAMERCODE`) en het spel
+- `render.yaml`: instellingen voor Render
+- `.env.example`: voorbeeld voor je eigen `.env`
+
+`public/index.html` werkt ook los (zonder server) als preview, met gesimuleerde telefoons en zonder echte AI.

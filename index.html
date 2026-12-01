@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SamenSpel AI-gamebuilder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: speels en warm, een feestavond met vrienden rond één scherm
+   IDEA: een arcadekast: groot gedeeld scherm met telefoons als controllers ernaast
+   PICTURE: het gedeelde scherm zelf (lobby, AI-gids, het gegenereerde level)
+   COLOUR and TYPE: nachtblauw #13203a, zonnig geel #ffd23f, koraal #ff5d73; Baloo 2 + Nunito
+   LAYOUT: scherm links groot, telefoons rechts; onder 900px telefoons in een rij eronder */
+:root{color-scheme:dark;--bg:#13203a;--bg2:#1b2c4d;--card:#22375e;--ink:#f6f3ea;--mute:#a9b6cf;--sun:#ffd23f;--coral:#ff5d73;--line:#2f4672}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:8px 16px;font-weight:800;background:var(--card);transition:transform .1s}
+button:active{transform:scale(.96)}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.pri{background:var(--sun);color:#1b1b1b}.sec{background:transparent;border:2px solid var(--line)}
+input{background:var(--bg);border:2px solid var(--line);border-radius:12px;min-height:44px;padding:8px 12px;font-size:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px);border-bottom:2px solid var(--line)}
+.logo{font:800 26px "Baloo 2",sans-serif}.logo b{color:var(--sun)}
+.steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:800}
+.steps li{padding:4px 12px;border-radius:99px;color:var(--mute);border:2px solid var(--line)}
+.steps li.on{background:var(--coral);border-color:var(--coral);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:20px;padding:20px max(3vw,16px);max-width:1440px;margin:auto}
+.stage{background:var(--bg2);border-radius:24px;padding:clamp(16px,2.4vw,32px);border:2px solid var(--line);min-height:560px}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.phones{display:flex;flex-direction:column;gap:16px}
+.phones h3{font-size:18px;color:var(--mute)}
+.phone{width:220px;border-radius:30px;background:#0b1222;border:3px solid #3b5285;padding:22px 12px 14px;position:relative;min-height:330px;display:flex;flex-direction:column;gap:8px}
+.phone:before{content:"";position:absolute;top:8px;left:50%;width:54px;height:6px;margin-left:-27px;border-radius:9px;background:#3b5285}
+.ph-top{display:flex;align-items:center;gap:8px;font-weight:800}
+.dot{width:18px;height:18px;border-radius:6px;flex:none}
+.phone p{margin:0;font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:4px 10px;font-size:14px;border-radius:99px;background:var(--card)}
+.chip.on{background:var(--sun);color:#1b1b1b}
+.opt{width:100%;text-align:left;font-size:14px;padding:8px 12px}
+.opt.on{background:var(--coral);color:#fff}
+.pad{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto;user-select:none;-webkit-user-select:none;touch-action:none}
+.pad button{min-height:76px;font-size:26px}.pad .jmp{grid-column:span 2;background:var(--coral);color:#fff;font-size:20px}
+.pad button.held{filter:brightness(1.4)}
+.lobby{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:center}
+.lobby h1{font-size:clamp(34px,4.4vw,52px)}.lobby h1 span{color:var(--sun)}
+.code{display:flex;gap:18px;align-items:center;background:#fff;color:#13203a;border-radius:20px;padding:16px;width:max-content;max-width:100%}
+.code svg{width:132px;height:132px;flex:none}
+.code strong{display:block;font:800 40px "Baloo 2";letter-spacing:4px}
+.join{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.plist{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none}
+.plist li{display:flex;gap:8px;align-items:center;background:var(--card);padding:6px 12px;border-radius:99px;font-weight:800}
+.guide{display:flex;gap:16px;align-items:flex-start;margin-bottom:22px}
+.bot{width:64px;height:64px;flex:none}
+.bubble{background:#fff;color:#13203a;border-radius:4px 22px 22px 22px;padding:14px 18px;font-size:19px;font-weight:700}
+.bubble small{display:block;font-size:14px;color:#55617a;font-weight:700;margin-top:4px}
+.qtitle{font-size:clamp(28px,3.4vw,42px);margin:0 0 18px}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-weight:700}
+.bar i{display:block;height:26px;border-radius:8px;background:var(--sun);transition:width .3s}
+.bar span:last-child{text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:22px}
+.who{display:flex;gap:6px;flex-wrap:wrap}.who .dot{opacity:.25}.who .dot.ok{opacity:1}
+.gen{display:grid;place-items:center;text-align:center;min-height:480px}
+.gen ol{list-style:none;padding:0;margin:20px 0;text-align:left;font-size:18px}
+.gen li{opacity:0;transform:translateY(6px);transition:.35s}.gen li.on{opacity:1;transform:none}
+.gen li::before{content:"✓ ";color:var(--sun);font-weight:800}
+.spin{width:80px;height:80px;border-radius:50%;border:8px solid var(--line);border-top-color:var(--sun);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
+.hud{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:10px}
+.hud h2{font-size:clamp(22px,2.6vw,32px);margin-right:auto}
+.hud b{color:var(--sun);font-variant-numeric:tabular-nums}
+.fig{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.over{position:absolute;inset:0;display:none;place-items:center;text-align:center;background:rgba(10,16,32,.78);padding:16px}
+.over.on{display:grid}.over h2{font-size:clamp(30px,4vw,48px);color:var(--sun)}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.wish{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.wish h3{font-size:20px}
+.wish form{display:flex;gap:6px}.wish form input{flex:1}
+.log{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;font-size:14px}
+.log div{background:var(--bg2);padding:8px 10px;border-radius:10px}.log .me{background:#3b5285;align-self:flex-end}
+.ctl-only main{grid-template-columns:1fr}.ctl-only .stage{display:none}.ctl-only .phones{align-items:center}.ctl-only .phone{width:min(360px,100%);min-height:70vh}
+@media(max-width:1100px){.play{grid-template-columns:1fr}}
+@media(max-width:900px){main{grid-template-columns:1fr}.phones{flex-direction:row;overflow-x:auto;padding-bottom:8px}.phones h3{display:none}.phone{flex:none}.lobby{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Samen<b>Spel</b></div>
+  <ol class="steps" id="steps"><li>1. Lobby</li><li>2. Vragen</li><li>3. AI bouwt</li><li>4. Spelen</li></ol>
+</header>
+<main>
+  <section class="stage" id="stage" aria-live="polite"></section>
+  <aside class="phones" id="phones"></aside>
+</main>
+<script>
+{
+const COLORS=['#ff5d73','#3a86ff','#ffd23f','#06d6a0'];
+const KEYS=[['ArrowLeft','ArrowRight','ArrowUp'],['a','d','w'],['j','l','i'],['f','h','t']];
+const KEYTXT=['pijltjes','A D W','J L I','F H T'];
+const THEMES={
+ pizza:{label:'Pizza',world:'Pizzastad',heroes:['Peppe de Pizzabakker','Kaasje','Salami-Sam'],item:'pizzapunt',items:'pizzapunten',shape:'tri',ic:'#ffb703',enemy:'boze ananassen',sky:['#ffcf99','#ff8c61'],ground:'#8d4b2b',plat:'#e9a23b',hill:'#f4a261'},
+ voetbal:{label:'Voetbal',world:'het Grote Stadion',heroes:['Spits Sanne','Keeper Kees','Coach Co'],item:'voetbal',items:'voetballen',shape:'ball',ic:'#ffffff',enemy:'strenge scheidsrechters',sky:['#9ad1ff','#4ea8de'],ground:'#2d8a3e',plat:'#e9ecef',hill:'#6cbf6c'},
+ muziek:{label:'Muziek',world:'Festivalland',heroes:['DJ Dot','Rocker Robin','Zanger Zef'],item:'muzieknoot',items:'muzieknoten',shape:'note',ic:'#ff70a6',enemy:'valse noten',sky:['#14213d','#3d5a80'],ground:'#22223b',plat:'#ff70a6',hill:'#293d66',night:1},
+ dieren:{label:'Dieren',world:'het Wilde Woud',heroes:['Vos Femke','Panda Pim','Kat Kiki'],item:'knuffel',items:'knuffels',shape:'heart',ic:'#ff6b6b',enemy:'brommende bijen',sky:['#c7f9cc','#80ed99'],ground:'#6b4226',plat:'#38b000',hill:'#57cc99'},
+ ruimte:{label:'Ruimte',world:'Planeet Plof',heroes:['Astronaut Ava','Robot Rob','Alien Alex'],item:'ster',items:'sterren',shape:'star',ic:'#ffd60a',enemy:'ruimteslijmen',sky:['#03045e','#0b0c2a'],ground:'#5a5a7a',plat:'#8d99ae',hill:'#1b1f4a',night:1},
+ zee:{label:'Zee',world:'de Diepe Zee',heroes:['Duiker Dirk','Zeemeermin Mila','Krab Kobus'],item:'parel',items:'parels',shape:'ball',ic:'#e0fbfc',enemy:'kwallen',sky:['#48cae4','#0077b6'],ground:'#e9c46a',plat:'#2a9d8f',hill:'#0096c7'},
+ gamen:{label:'Gamen',world:'Pixelwereld',heroes:['Speler Een','Glitch','Level Lotte'],item:'muntje',items:'muntjes',shape:'coin',ic:'#ffd23f',enemy:'bugs',sky:['#2b2d42','#3a86ff'],ground:'#1b1b2f',plat:'#06d6a0',hill:'#3c3f63'},
+ snoep:{label:'Snoep',world:'Snoepland',heroes:['Drop Daan','Lolly Lisa','Spekkie'],item:'snoepje',items:'snoepjes',shape:'diamond',ic:'#ff70a6',enemy:'zure matten',sky:['#ffd6e0','#ffafcc'],ground:'#9b5de5',plat:'#00bbf9',hill:'#ffc8dd'},
+ feest:{label:'Feest',world:'de Feestzaal',heroes:['Feestbeest Fien','Confetti Kai','Ballon Bo'],item:'ballon',items:'ballonnen',shape:'ball',ic:'#ff595e',enemy:'saaie stoelen',sky:['#ffca3a','#ff924c'],ground:'#6a4c93',plat:'#1982c4',hill:'#ffb347'},
+ natuur:{label:'Natuur',world:'het Groene Bos',heroes:['Boswachter Bas','Eekhoorn Eef','Uil Olaf'],item:'eikel',items:'eikels',shape:'diamond',ic:'#c0703a',enemy:'prikkende egels',sky:['#d8f3dc','#95d5b2'],ground:'#5c4033',plat:'#2d6a4f',hill:'#74c69d'}
+};
+const DIFF=['Rustig','Normaal','Chaos'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>7)>>>0)%1e6)/1e6);
+const $=id=>document.getElementById(id);
+const isCtl=location.hash==='#controller';
+let chan=null;try{chan=new BroadcastChannel('samenspel')}catch(e){}
+
+// gedeelde staat (wordt naar echte controllers gestuurd)
+let S={step:'lobby',room:Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWZ'[Math.random()*18|0]).join(''),players:[],qi:0,qs:[],mix:null,cfg:null};
+const input={};let myId=null;
+
+function buildQ0(){S.qs=[{kind:'multi',max:2,ask:'Waar worden jullie blij van?',say:'Hoi allemaal! Ik ben jullie AI-gids. Samen maken we een spel over jullie. Kies op je telefoon twee dingen die je leuk vindt.',opts:Object.keys(THEMES).map(k=>({v:k,t:THEMES[k].label}))}]}
+function tally(q,qi){const c={};q.opts.forEach(o=>c[o.v]=0);S.players.forEach(p=>[].concat(p.ans[qi]??[]).forEach(v=>c[v]++));return c}
+function winner(q,qi,n=1){const c=tally(q,qi);return Object.keys(c).sort((a,b)=>c[b]-c[a]||Math.random()-.5).slice(0,n)}
+function nextQ(){
+  const q=S.qs[S.qi];
+  if(S.qi===0){const c=tally(q,0);let [a,b]=winner(q,0,2);if(!c[b])b=a;S.mix={a,b};
+    const A=THEMES[a],B=THEMES[b],react=a===b?`Iedereen houdt van ${A.label.toLowerCase()}! Dan wordt het ${A.world} vol ${A.items}.`:`${A.label} én ${B.label.toLowerCase()}? Dan wordt het ${A.world} vol ${B.items}!`;
+    S.qs.push({kind:'vote',ask:'Wie wordt de held?',say:react+' Wie wordt de held van jullie spel?',opts:A.heroes.concat(a!==b?[B.heroes[0]]:[]).map(t=>({v:t,t}))});
+  }
+  if(S.qi===1){const hero=winner(q,1)[0];S.mix.hero=hero;const A=THEMES[S.mix.a],B=THEMES[S.mix.b];
+    S.qs.push({kind:'vote',ask:'Wat is de missie?',say:`Goeie keus: ${hero}! Wat moet ${hero.split(' ')[0]} doen?`,opts:[`Verzamel zoveel mogelijk ${B.items}`,`Ontsnap uit ${A.world}`,`Versla de ${A.enemy}`].map(t=>({v:t,t}))});}
+  if(S.qi===2){S.mix.goal=winner(q,2)[0];
+    S.qs.push({kind:'vote',ask:'Hoe pittig moet het worden?',say:'Laatste vraag! Hoe moeilijk maken we het?',opts:DIFF.map((t,i)=>({v:String(i),t}))});}
+  if(S.qi===3){S.mix.diff=+winner(q,3)[0];return generate()}
+  S.qi++;sync();
+}
+function act(pid,a){
+  if(isCtl){chan&&chan.postMessage({type:'act',pid,a});if(a.k==='in')return;return}
+  const p=S.players.find(p=>p.id===pid);if(!p)return;
+  if(a.k==='in'){input[pid]={l:a.l,r:a.r,j:a.j};return}
+  const q=S.qs[S.qi];if(S.step!=='q'||!q)return;
+  if(q.kind==='multi'){let cur=[].concat(p.ans[S.qi]??[]);cur=cur.includes(a.v)?cur.filter(x=>x!==a.v):cur.concat(a.v).slice(-q.max);p.ans[S.qi]=cur}
+  else p.ans[S.qi]=a.v;
+  sync();
+}
+function addPlayer(name,id){if(S.players.length>=4||S.step!=='lobby')return null;id=id||'p'+Math.random().toString(36).slice(2,8);
+  S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:COLORS[S.players.length],ans:{}});sync();return id}
+function autofill(){const q=S.qs[S.qi];S.players.forEach(p=>{if(p.ans[S.qi]==null||(q.kind==='multi'&&!p.ans[S.qi].length)){const o=q.opts.map(o=>o.v).sort(()=>Math.random()-.5);p.ans[S.qi]=q.kind==='multi'?o.slice(0,q.max):o[0]}});sync()}
+const answered=p=>{const v=p.ans[S.qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
+
+// --- schermen ---
+function qr(seed){const r=rng(seed),n=21;let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++){const f=(a,b)=>x>=a&&x<a+7&&y>=b&&y<b+7;const fin=f(0,0)||f(14,0)||f(0,14);
+  let on;if(fin){const fx=x<7?x:x-14,fy=y<7?y:y-14,m=Math.max(Math.abs(fx-3),Math.abs(fy-3));on=m!==2}else on=r()<.5;if(on)d+=`M${x} ${y}h1v1h-1z`}
+  return `<svg viewBox="-1 -1 23 23" aria-label="QR-code (gesimuleerd)"><path d="${d}" fill="#13203a"/></svg>`}
+const BOT=`<svg class="bot" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="14" width="48" height="40" rx="14" fill="#ffd23f"/><rect x="8" y="44" width="48" height="10" rx="5" fill="#e0b52a"/><circle cx="24" cy="32" r="6" fill="#13203a"/><circle cx="40" cy="32" r="6" fill="#13203a"/><circle cx="26" cy="30" r="2" fill="#fff"/><circle cx="42" cy="30" r="2" fill="#fff"/><path d="M26 44q6 4 12 0" stroke="#13203a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M32 14V6" stroke="#ffd23f" stroke-width="4"/><circle cx="32" cy="6" r="5" fill="#ff5d73"/></svg>`;
+function renderStage(){
+  const st=$('stage');const idx={lobby:0,q:1,gen:2,play:3}[S.step];
+  [...$('steps').children].forEach((li,i)=>li.classList.toggle('on',i===idx));
+  if(S.step==='lobby'){
+    st.innerHTML=`<div class="lobby"><div>
+      <h1>Maak samen een spel over <span>jullie</span></h1>
+      <p>Iedereen doet mee met z'n telefoon. De AI-gids stelt vragen, jullie kiezen, en daarna bouwt de AI een 2D-platformspel dat je meteen samen speelt.</p>
+      <ul class="plist">${S.players.map(p=>`<li><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('')||'<li>Nog niemand in de lobby</li>'}</ul>
+      <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=4?'disabled':''}>Speler toevoegen</button></form>
+      <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>Start met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
+      <p class="note">Prototype: telefoons zijn hiernaast gesimuleerd. Lokaal kun je ook <a href="#controller" target="_blank" style="color:var(--sun)">een echte controller in een nieuw tabblad</a> openen.</p>
+    </div><div class="code">${qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b>samenspel.nl</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
+    $('joinf').onsubmit=e=>{e.preventDefault();addPlayer($('jname').value.trim())};
+    $('start').onclick=()=>{buildQ0();S.qi=0;S.step='q';sync()};
+  } else if(S.step==='q'){
+    const q=S.qs[S.qi],c=tally(q,S.qi),max=Math.max(1,...Object.values(c)),all=S.players.every(answered);
+    st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van 4</small></div></div>
+      <h2 class="qtitle">${esc(q.ask)}</h2>
+      <div class="bars">${q.opts.map(o=>`<div class="bar"><span>${esc(o.t)}</span><i style="width:${c[o.v]/max*100}%"></i><span>${c[o.v]}</span></div>`).join('')}</div>
+      <div class="row"><div class="who" aria-label="Wie heeft geantwoord">${S.players.map(p=>`<span class="dot ${answered(p)?'ok':''}" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div>
+      <button class="sec" id="auto">Vul de rest willekeurig in</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===3?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
+    $('auto').onclick=autofill;$('next').onclick=nextQ;
+  } else if(S.step==='gen'){
+    const A=THEMES[S.mix.a],B=THEMES[S.mix.b];
+    const lines=[`Thema mixen: ${A.label} × ${B.label}`,`Wereld ontwerpen: ${A.world}`,`Held tekenen: ${S.mix.hero}`,`${B.items[0].toUpperCase()+B.items.slice(1)} verstoppen`,`${A.enemy[0].toUpperCase()+A.enemy.slice(1)} neerzetten (${DIFF[S.mix.diff].toLowerCase()})`,'Level testen…'];
+    st.innerHTML=`<div class="gen"><div><div class="spin" style="margin:auto"></div><h2 style="font-size:36px;margin-top:20px">De AI bouwt jullie spel</h2><ol id="genl">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div></div>`;
+    [...$('genl').children].forEach((li,i)=>setTimeout(()=>li.classList.add('on'),350*i+200));
+  } else if(S.step==='play'){
+    if($('cv'))return updHud();
+    st.innerHTML=`<div class="play"><div>
+      <div class="hud"><h2 id="gtitle"></h2><span>Score <b id="hs">0</b></span><span id="hiw"></span><span>Tijd <b id="ht">0</b>s</span></div>
+      <div class="fig"><canvas id="cv" width="960" height="540"></canvas>
+        <div class="over" id="over"><div><h2>Level gehaald!</h2><p id="otxt"></p><div class="row" style="justify-content:center"><button class="pri" id="again">Nog een keer</button><button class="sec" id="newlvl">Nieuw level</button></div></div></div></div>
+      <p class="keys" id="keys"></p>
+      </div><div class="wish"><h3>Pas aan met de AI</h3>
+      <div class="chips">${['Moeilijker','Makkelijker','Hoger springen','Sneller','Meer vijanden','Nachtmodus','Langer level','Nieuw level'].map(t=>`<button class="chip" data-wish="${t}">${t}</button>`).join('')}</div>
+      <form id="wf"><input id="wi" placeholder="Bijv. meer sterren" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
+      <div class="log" id="log"></div>
+      <button class="sec" id="restart">Opnieuw beginnen</button>
+      <p class="note" style="margin:0">De AI is in dit prototype gesimuleerd met sjablonen en trefwoorden.</p></div></div>`;
+    $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
+    $('restart').onclick=()=>{S.step='lobby';S.players.forEach(p=>p.ans={});G=null;sync()};
+    st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
+    $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){say(wish(v),v);$('wi').value=''}};
+    say(`Klaar! Speel "${G.title}". Doel: ${S.mix.goal[0].toLowerCase()+S.mix.goal.slice(1)} en bereik de vlag. Wil je iets anders? Vraag het mij.`);
+    updHud();
+  }
+}
+function phoneHTML(p){
+  let body='';const q=S.qs[S.qi];
+  if(S.step==='lobby')body=`<p>Je zit in kamer ${S.room}. Wacht tot iedereen er is.</p>`;
+  else if(S.step==='q'&&q){const v=p.ans[S.qi];
+    body=`<p>${esc(q.ask)}${q.kind==='multi'?' (kies 2)':''}</p>`+(q.kind==='multi'
+      ?`<div class="chips">${q.opts.map(o=>`<button class="chip ${[].concat(v??[]).includes(o.v)?'on':''}" data-pid="${p.id}" data-v="${o.v}">${esc(o.t)}</button>`).join('')}</div>`
+      :q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${esc(o.t)}</button>`).join(''));
+    if(answered(p))body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
+  else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
+  else if(S.step==='play')body=`<p>Je bent ${esc(p.name)}. Toetsen: ${KEYTXT[S.players.indexOf(p)]}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
+  return `<div class="phone"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
+}
+function renderPhones(){
+  const box=$('phones');
+  if(isCtl){const p=S.players.find(p=>p.id===myId);
+    if(!p){if(box.querySelector('#cj'))return;box.innerHTML=`<div class="phone"><h2>Doe mee</h2><p>Kamer ${esc(S.room)}</p><form id="cj" style="display:grid;gap:8px"><input id="cn" placeholder="Jouw naam" maxlength="14"><button class="pri">Meedoen</button></form></div>`;
+      $('cj').onsubmit=e=>{e.preventDefault();myId='p'+Math.random().toString(36).slice(2,8);chan&&chan.postMessage({type:'join',id:myId,name:$('cn').value.trim()})};return}
+    if(S.step==='play'&&box.querySelector('.pad'))return;box.innerHTML=phoneHTML(p);return}
+  if(S.step==='play'&&box.querySelectorAll('.pad').length===S.players.length)return;
+  box.innerHTML=`<h3>Telefoons (gesimuleerd)</h3>`+(S.players.map(phoneHTML).join('')||'<div class="phone"><p>Voeg links een speler toe; die verschijnt hier als telefoon.</p></div>');
+}
+function sync(){renderStage();renderPhones();chan&&!isCtl&&chan.postMessage({type:'state',S:JSON.parse(JSON.stringify(S))})}
+
+// telefoon-knoppen
+const phones=$('phones');
+phones.addEventListener('click',e=>{const b=e.target.closest('[data-pid][data-v]');if(b)act(b.dataset.pid,{k:'x',v:b.dataset.v})});
+const held={};
+function padSet(b,on){const pad=b.closest('.pad');if(!pad)return;const pid=pad.dataset.pid;held[pid]=held[pid]||{};held[pid][b.dataset.c]=on;b.classList.toggle('held',on);act(pid,{k:'in',...{l:!!held[pid].l,r:!!held[pid].r,j:!!held[pid].j}})}
+phones.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad [data-c]');if(b){e.preventDefault();b.setPointerCapture?.(e.pointerId);padSet(b,true)}});
+['pointerup','pointercancel'].forEach(t=>phones.addEventListener(t,e=>{const b=e.target.closest('.pad [data-c]');if(b)padSet(b,false)}));
+phones.addEventListener('contextmenu',e=>{if(e.target.closest('.pad'))e.preventDefault()});
+
+// --- AI-generator (sjablonen) ---
+let G=null;
+function generate(){
+  S.step='gen';sync();
+  const A=THEMES[S.mix.a],B=THEMES[S.mix.b];
+  S.cfg={seed:Math.random()*1e9|0,diff:S.mix.diff,len:3200+S.mix.diff*600,items:3,enemyMul:1,speed:4.2,jump:12.5,night:!!A.night};
+  setTimeout(()=>{G={title:`${S.mix.hero} in ${A.world.replace(/^(het|de) /,m=>m[0].toUpperCase()+m.slice(1))}`,A,B};buildLevel();S.step='play';sync();loop()},2600);
+}
+const GY=370,VW=768,VH=432;
+function buildLevel(){
+  const c=S.cfg,r=rng(c.seed),df=[.6,1,1.3][c.diff];
+  const L={segs:[],plats:[],items:[],enemies:[],end:0};let x=0;L.segs.push({x:0,y:GY,w:640});x=640;
+  while(x<c.len){x+=r()<.35+c.diff*.15?70+r()*60*df:0;const w=260+r()*420;L.segs.push({x,y:GY,w});
+    if(w>320&&r()<(.35+c.diff*.25)*c.enemyMul)L.enemies.push({x:x+w/2,y:GY-28,w:32,h:28,min:x+10,max:x+w-42,v:(.8+r()*.8)*df*(r()<.5?-1:1),alive:1});
+    if(c.enemyMul>1.4&&w>300)L.enemies.push({x:x+40,y:GY-28,w:32,h:28,min:x+10,max:x+w-42,v:1.2*df,alive:1});
+    x+=w}
+  L.segs.push({x,y:GY,w:520});L.end=x+320;L.width=x+520;
+  for(let px=520;px<c.len;px+=230+r()*220){const y=GY-78-r()*42,w=110+r()*110;L.plats.push({x:px,y,w});
+    for(let i=0;i<c.items;i++)L.items.push({x:px+(i+1)*w/(c.items+1),y:y-34,got:0});}
+  L.segs.forEach(s=>{if(s.w>300&&r()<.6)L.items.push({x:s.x+s.w/2,y:GY-40,got:0})});
+  G.L=L;G.total=L.items.length;resetRun();
+}
+function resetRun(){G.score=0;G.got=0;G.t0=performance.now();G.won=0;G.cam=0;G.L.items.forEach(i=>i.got=0);G.L.enemies.forEach(e=>e.alive=1);
+  G.ps=S.players.map((p,i)=>({id:p.id,color:p.color,name:p.name,x:60+i*40,y:GY-34,w:28,h:34,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1}));
+  $('over')?.classList.remove('on');}
+const keys={};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.length===1?e.key.toLowerCase():e.key]=1;if(S.step==='play'&&e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=0});
+function step(){
+  const c=S.cfg,L=G.L,surf=L.segs.concat(L.plats);if(G.won)return;
+  G.ps.forEach((p,i)=>{const k=KEYS[i],inp=input[p.id]||{};
+    const l=keys[k[0]]||inp.l,r=keys[k[1]]||inp.r,j=keys[k[2]]||inp.j;
+    p.vx=(r?1:0)-(l?1:0);if(p.vx)p.face=p.vx;p.vx*=c.speed;p.vy=Math.min(p.vy+.62,14);
+    if(j&&p.on){p.vy=-c.jump;p.on=0}
+    p.x=Math.max(G.cam,Math.min(L.width-p.w,p.x+p.vx));const pb=p.y+p.h;p.y+=p.vy;p.on=0;
+    if(p.vy>=0)for(const s of surf)if(p.x+p.w>s.x+2&&p.x<s.x+s.w-2&&pb<=s.y+1&&p.y+p.h>=s.y){p.y=s.y-p.h;p.vy=0;p.on=1;if(s.y===GY)p.safe=Math.max(s.x+4,Math.min(p.x,s.x+s.w-p.w-4))}
+    if(p.y>VH+60)hurt(p);if(p.inv)p.inv--;
+    for(const it of L.items)if(!it.got&&Math.abs(p.x+14-it.x)<24&&Math.abs(p.y+17-it.y)<28){it.got=1;G.got++;G.score+=10}
+    for(const e of L.enemies)if(e.alive&&p.x+p.w>e.x&&p.x<e.x+e.w&&p.y+p.h>e.y&&p.y<e.y+e.h){
+      if(p.vy>0&&pb<=e.y+12){e.alive=0;p.vy=-9;G.score+=50}else if(!p.inv)hurt(p)}
+    if(p.x>=L.end)win();
+  });
+  L.enemies.forEach(e=>{if(!e.alive)return;e.x+=e.v;if(e.x<e.min||e.x>e.max)e.v*=-1});
+  const lead=Math.max(...G.ps.map(p=>p.x));G.cam=Math.max(G.cam,Math.min(lead-300,L.width-VW));
+}
+function hurt(p){let nx=Math.max(p.safe,G.cam+20);const sg=G.L.segs.find(s=>s.x+s.w-p.w>nx);if(sg&&sg.x>nx)nx=sg.x+10;p.x=nx;p.y=GY-120;p.vy=0;p.inv=90;G.score=Math.max(0,G.score-20)}
+function win(){G.won=1;const t=((performance.now()-G.t0)/1000).toFixed(1);G.score+=Math.max(0,300-Math.round(t*5));
+  $('otxt').textContent=`Score ${G.score} · ${G.got} van ${G.total} ${G.B.items} · ${t} seconden`;$('over').classList.add('on');updHud()}
+function updHud(){if(!G||!$('hs'))return;$('gtitle').textContent=G.title;$('hs').textContent=G.score;
+  $('hiw').innerHTML=`${esc(G.B.items[0].toUpperCase()+G.B.items.slice(1))} <b>${G.got}/${G.total}</b>`;if(!G.won)$('ht').textContent=Math.floor((performance.now()-G.t0)/1000);
+  $('keys').textContent='Toetsenbord: '+S.players.map((p,i)=>`${p.name}: ${KEYTXT[i]}`).join(' · ')+'. Of gebruik de telefoons.'}
+
+// --- tekenen ---
+function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
+  if(s==='star'){for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?r*.45:r;x.lineTo(y[0]+Math.cos(a)*rr,y[1]+Math.sin(a)*rr)}}
+  else if(s==='tri'){x.moveTo(y[0],y[1]-r);x.lineTo(y[0]+r,y[1]+r*.8);x.lineTo(y[0]-r,y[1]+r*.8)}
+  else if(s==='diamond'){x.moveTo(y[0],y[1]-r);x.lineTo(y[0]+r*.8,y[1]);x.lineTo(y[0],y[1]+r);x.lineTo(y[0]-r*.8,y[1])}
+  else if(s==='heart'){x.moveTo(y[0],y[1]+r);x.bezierCurveTo(y[0]-r*1.6,y[1]-r*.2,y[0]-r*.6,y[1]-r*1.3,y[0],y[1]-r*.4);x.bezierCurveTo(y[0]+r*.6,y[1]-r*1.3,y[0]+r*1.6,y[1]-r*.2,y[0],y[1]+r)}
+  else if(s==='note'){x.ellipse(y[0]-3,y[1]+6,r*.6,r*.45,-.4,0,7);x.fill();x.fillRect(y[0]+2,y[1]-r,3,r+6);x.beginPath();x.moveTo(y[0]+5,y[1]-r);x.lineTo(y[0]+12,y[1]-r+6);x.lineTo(y[0]+5,y[1]-r+8)}
+  else x.arc(y[0],y[1],r,0,7);
+  x.fill();if(s==='coin'||s==='ball'){x.strokeStyle='rgba(0,0,0,.25)';x.lineWidth=2;x.stroke()}}
+function draw(){
+  const cv=$('cv');if(!cv||!G)return;const x=cv.getContext('2d');x.setTransform(1.25,0,0,1.25,0,0);const A=G.A,cam=G.cam,night=S.cfg.night,tm=performance.now()/1000;
+  const g=x.createLinearGradient(0,0,0,VH);g.addColorStop(0,night?'#05061a':A.sky[0]);g.addColorStop(1,night?'#1a1f4a':A.sky[1]);x.fillStyle=g;x.fillRect(0,0,VW,VH);
+  if(night){x.fillStyle='#fff';for(let i=0;i<60;i++){x.globalAlpha=.4+.4*Math.sin(tm*2+i);x.fillRect(((i*157-cam*.1)%VW+VW)%VW,(i*89)%260,2,2)}x.globalAlpha=1}
+  x.fillStyle=night?'#151a3d':A.hill;for(let i=-1;i<6;i++){const hx=i*260-(cam*.3)%260;x.beginPath();x.arc(hx,GY+40,140+(i*37%60),Math.PI,0);x.fill()}
+  x.save();x.translate(-cam,0);
+  for(const s of G.L.segs){if(s.x+s.w<cam||s.x>cam+VW)continue;x.fillStyle=A.ground;x.fillRect(s.x,s.y,s.w,100);x.fillStyle='rgba(255,255,255,.25)';x.fillRect(s.x,s.y,s.w,6)}
+  for(const p of G.L.plats){x.fillStyle=A.plat;x.beginPath();x.roundRect(p.x,p.y,p.w,18,8);x.fill();x.fillStyle='rgba(0,0,0,.18)';x.fillRect(p.x+6,p.y+14,p.w-12,4)}
+  for(const it of G.L.items)if(!it.got)shape(x,G.B.shape,[it.x,it.y+Math.sin(tm*3+it.x)*4],11,G.B.ic);
+  for(const e of G.L.enemies){if(!e.alive)continue;x.fillStyle=night?'#ff5d73':'#3b2a4a';x.beginPath();x.roundRect(e.x,e.y,e.w,e.h,[14,14,4,4]);x.fill();
+    x.fillStyle='#fff';const d=e.v>0?4:-4;x.beginPath();x.arc(e.x+11+d,e.y+11,5,0,7);x.arc(e.x+22+d,e.y+11,5,0,7);x.fill();x.fillStyle='#000';x.fillRect(e.x+10+d*1.3,e.y+10,3,3);x.fillRect(e.x+21+d*1.3,e.y+10,3,3)}
+  const f=G.L.end;x.fillStyle='#eee';x.fillRect(f,GY-180,6,180);x.fillStyle='#ff5d73';x.beginPath();x.moveTo(f+6,GY-180);x.lineTo(f+70,GY-160+Math.sin(tm*4)*4);x.lineTo(f+6,GY-140);x.fill();
+  x.font='800 14px Nunito,sans-serif';x.textAlign='center';
+  for(const p of G.ps){if(p.inv&&(p.inv>>3)%2)continue;x.fillStyle='rgba(0,0,0,.2)';x.fillRect(p.x+2,p.y+p.h-2,p.w,4);
+    x.fillStyle=p.color;x.beginPath();x.roundRect(p.x,p.y,p.w,p.h,9);x.fill();x.fillStyle='rgba(255,255,255,.35)';x.fillRect(p.x+4,p.y+3,p.w-8,4);
+    x.fillStyle='#fff';x.fillRect(p.x+(p.face>0?14:4),p.y+9,8,9);x.fillStyle='#13203a';x.fillRect(p.x+(p.face>0?18:5),p.y+11,4,5);
+    x.fillStyle=night?'#fff':'#13203a';x.fillText(p.name,p.x+p.w/2,p.y-8)}
+  x.restore();
+}
+let looping=0;function loop(){if(looping)return;looping=1;let last=performance.now(),acc=0,ht=0;
+  const fr=now=>{if(S.step!=='play'||!G){looping=0;return}acc+=Math.min(100,now-last);last=now;while(acc>=16.7){step();acc-=16.7}draw();if(now-ht>250){updHud();ht=now}requestAnimationFrame(fr)};requestAnimationFrame(fr)}
+
+// --- AI-wensen (trefwoorden) ---
+function say(t,me){const lg=$('log');if(!lg)return;if(me){const d=document.createElement('div');d.className='me';d.textContent=me;lg.append(d)}const d=document.createElement('div');d.textContent=t;lg.append(d);lg.scrollTop=1e9}
+function wish(raw){const t=raw.toLowerCase(),c=S.cfg,has=(...w)=>w.some(x=>t.includes(x));let out=[],rebuild=0;
+  const th=Object.keys(THEMES).find(k=>t.includes(k)||t.includes(THEMES[k].item)||t.includes(THEMES[k].items));
+  if(has('nieuw level','ander level','opnieuw genereren')){c.seed=Math.random()*1e9|0;rebuild=1;out.push('Ik heb een gloednieuw level gebouwd.')}
+  if(has('moeilijk','pittig','chaos','harder')&&c.diff<2){c.diff++;rebuild=1;out.push(`Het wordt ${DIFF[c.diff].toLowerCase()}: meer gaten en snellere ${G.A.enemy}.`)}
+  if(has('makkelijk','rustig','simpel')&&c.diff>0){c.diff--;rebuild=1;out.push(`Rustiger aan: niveau ${DIFF[c.diff].toLowerCase()}.`)}
+  if(has('hoger','hoog spring','springen')){c.jump=Math.min(17,c.jump+1.5);out.push('Iedereen springt nu hoger.')}
+  if(has('sneller','snel')&&!has('langzaam')){c.speed=Math.min(7,c.speed+.8);out.push('Jullie rennen nu sneller.')}
+  if(has('langzaam','trager')){c.speed=Math.max(2.5,c.speed-.8);out.push('Iets rustiger lopen.')}
+  if(has('nacht','donker')){c.night=true;out.push('Het is nu nacht in '+G.A.world+'.')}
+  if(has('dag','licht')&&!has('nacht')){c.night=false;out.push('De zon is weer op.')}
+  if(has('langer','lang level')){c.len+=1200;rebuild=1;out.push('Het level is langer geworden.')}
+  if(has('korter','kort level')){c.len=Math.max(2000,c.len-1000);rebuild=1;out.push('Het level is korter.')}
+  if(has('vijand')){if(has('minder','geen','weg')){c.enemyMul=has('geen','weg')?0:Math.max(0,c.enemyMul-.5);out.push('Minder vijanden.')}else{c.enemyMul=Math.min(2,c.enemyMul+.5);out.push(`Meer ${G.A.enemy}!`)}rebuild=1}
+  if(th&&has('meer')&&!has('vijand')){if(th!==S.mix.b){S.mix.b=th;G.B=THEMES[th]}c.items=Math.min(6,c.items+2);rebuild=1;out.push(`Meer ${G.B.items} om te verzamelen.`)}
+  else if(th&&th!==S.mix.a&&!out.length){S.mix.a=th;G.A=THEMES[th];c.night=!!G.A.night;out.push(`Nieuwe wereld: ${G.A.world}, met ${G.A.enemy} als vijanden.`)}
+  if(rebuild)buildLevel();updHud();
+  return out.length?out.join(' '):'Die wens snap ik nog niet. Probeer bijvoorbeeld "moeilijker", "meer sterren", "nachtmodus" of een thema zoals "zee".'}
+
+// --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
+if(chan)chan.onmessage=({data:m})=>{
+  if(isCtl){if(m.type==='state'){S=m.S;renderPhones()}return}
+  if(m.type==='join'){addPlayer(m.name,m.id)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()};
+if(isCtl){document.body.classList.add('ctl-only');chan&&chan.postMessage({type:'hello'})}
+if(!isCtl)renderStage();renderPhones();
+}
+</script>
+</body>

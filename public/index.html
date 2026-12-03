@@ -97,6 +97,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
 .sc{display:inline-flex;align-items:center;gap:4px;margin-left:6px}.sc .dot{width:12px;height:12px;display:inline-block}
 .src{display:inline-block;margin:0 0 10px;padding:4px 12px;border-radius:99px;font-size:14px;font-weight:800}
 .src.ai{background:#06d6a0;color:#0b2a22}.src.fb{background:#ff9f1c;color:#2a1600}
+canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:16px}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
 @media(max-width:900px){main{grid-template-columns:1fr}.phones{flex-direction:row;overflow-x:auto;padding-bottom:8px}.phones h3{display:none}.phone{flex:none}.lobby{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -170,7 +171,7 @@ const PICKS=[
   {v:'1',t:'Normaal',d:'Een beetje uitdaging, maar goed te doen.'},
   {v:'2',t:'Chaos',d:'Veel gaten, snelle vijanden en een langer level. Voor echte gamers.'}]}];
 const FB={pve:'Teamwork, top!',pvp:'Een echte strijd dus!',race:'Racen maar!',collect:'Grijpen maar!',defeat:'Tijd om te vechten!',sunny:'Zonnetje erbij!',dark:'Spannend!',dream:'Magisch!',wild:'Durven jullie wel!',walk:'Lopers, check.',fly:'Vliegende vijanden, oei.',jump:'Springers, pas op!',none:'Lekker vredig.'};
-const NQ=PICKS.length+1;
+const NQ=PICKS.length+2;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>7)>>>0)%1e6)/1e6);
@@ -184,8 +185,54 @@ if(SERVER)sock=io();else try{chan=new BroadcastChannel('ai-gamebuilder')}catch(e
 const send=m=>{if(sock)sock.emit('msg',m);else if(chan)chan.postMessage(m)};
 let NET={url:null,qr:null,ai:false,model:null};
 
+// --- Eigen poppetjes: omschrijving -> uiterlijk (Claude, of trefwoorden als reserve) ---
+const LOOK={shape:['blob','round','tall','square'],hat:['none','cap','crown','wizard','helmet','ears','horns','bow','antenna'],eyes:['normal','big','sleepy','angry','visor'],extra:['none','cape','scarf','wings','tail','sword','backpack','glasses']};
+const COLORW=[[['donkerblauw'],'#1d3557'],[['lichtblauw'],'#8ecae6'],[['rood','rode'],'#e63946'],[['blauw'],'#3a86ff'],[['groen'],'#38b000'],[['geel','gele'],'#ffd23f'],[['oranje'],'#ff8c00'],[['paars'],'#8338ec'],[['roze'],'#ff70a6'],[['zwart'],'#2b2d42'],[['wit'],'#f1f1f1'],[['grijs','grijze'],'#8d99ae'],[['bruin'],'#8d5524'],[['goud'],'#ffbf00'],[['zilver'],'#c0c0c0'],[['turquoise'],'#06d6a0']];
+const ITEMW=['cape','mantel','sjaal','kroon','hoed','pet','strik','helm','rugzak','bril','vleugel','zwaard','oren','hoorn','staart'];
+const AVATAR_SAMPLES=['een groene draak met een kroon','een robot met een rode cape','een roze kat met een strik','een stoere ridder met een zwaard','een paarse tovenaar met een bril','een geel monstertje met vleugels','een astronaut met een rugzak','een bruine hond met een sjaal'];
+const SIZE={blob:[28,34],round:[32,30],tall:[24,42],square:[30,32]};
+const kw=(t,map,d)=>{for(const [v,words] of map)if(words.some(w=>t.includes(w)))return v;return d};
+function localLook(desc,color,name){const t=String(desc||'').toLowerCase(),words=t.split(/[^a-zà-ÿ]+/).filter(Boolean),body=[],acc=[];
+  words.forEach((w,i)=>{const c=COLORW.find(([ks])=>ks.some(k=>w.startsWith(k)));if(!c)return;
+    (words.slice(i+1,i+3).some(n=>ITEMW.some(it=>n.startsWith(it)))?acc:body).push(c[1])});
+  const b0=body[0]||color;const accent=acc[0]||body[1]||(b0==='#ffd23f'?'#13203a':'#ffd23f');const bodyC=b0;
+  return {name:name||'',body:bodyC,accent,
+    shape:kw(t,[['round',['rond','dik','bal','bolletje']],['tall',['lang','groot','reus','slank']],['square',['robot','blok','doos','vierkant']]],'blob'),
+    hat:kw(t,[['crown',['kroon','koning','prinses']],['wizard',['tovenaar','heks','magiër','hoed']],['helmet',['helm','ridder','astronaut']],['cap',['pet','skater','rapper']],['horns',['hoorn','draak','duivel','stier','viking']],['ears',['kat','poes','konijn','vos','beer','hond','muis','oren']],['bow',['strik']],['antenna',['robot','alien','antenne']]],'none'),
+    eyes:kw(t,[['visor',['robot','astronaut','zonnebril']],['angry',['boos','stoer','gemeen']],['sleepy',['slaperig','moe','lui']],['big',['schattig','lief','klein','baby']]],'normal'),
+    extra:kw(t,[['cape',['cape','mantel','held']],['wings',['vleugel','vlieg','engel','vogel','draak','fee']],['sword',['zwaard','ridder','krijger']],['scarf',['sjaal']],['tail',['staart','kat','poes','vos','aap']],['backpack',['rugzak','astronaut','avonturier']],['glasses',['bril','nerd','slim']]],'none')}}
+const lookOf=p=>S.looks?.[p.id]||localLook(p.ans?.[1],p.color,'');
+function drawChar(x,L,px,py,w,h,f,tm){const b=L.body,a=L.accent,cx=px+w/2,back=cx-f*w/2;x.save();x.lineCap='round';
+  if(L.extra==='cape'){x.fillStyle=a;x.beginPath();x.moveTo(cx-f*2,py+8);x.lineTo(back-f*(8+Math.sin(tm*8)*3),py+h);x.lineTo(cx,py+h);x.fill()}
+  if(L.extra==='wings'){const fl=Math.sin(tm*14)*4;x.fillStyle='rgba(255,255,255,.9)';x.strokeStyle=a;x.lineWidth=1.5;x.beginPath();x.ellipse(back-f*6,py+h*.35,10,Math.max(2,6+fl),-f*.6,0,7);x.fill();x.stroke()}
+  if(L.extra==='tail'){x.strokeStyle=b;x.lineWidth=4;x.beginPath();x.moveTo(back,py+h*.75);x.quadraticCurveTo(back-f*14,py+h*.8,back-f*12,py+h*.4+Math.sin(tm*6)*3);x.stroke()}
+  if(L.extra==='backpack'){x.fillStyle=a;x.beginPath();x.roundRect(f>0?px-6:px+w-2,py+h*.3,8,h*.45,3);x.fill()}
+  x.fillStyle=b;x.beginPath();if(L.shape==='round')x.ellipse(cx,py+h/2,w/2,h/2,0,0,7);else x.roundRect(px,py,w,h,L.shape==='square'?3:L.shape==='tall'?11:9);x.fill();
+  x.fillStyle='rgba(255,255,255,.3)';x.fillRect(px+5,py+4,w-10,3);
+  const ex=cx+f*w*.2,ey=py+Math.min(13,h*.32);
+  if(L.eyes==='visor'){x.fillStyle=a;x.beginPath();x.roundRect(px+3,ey-5,w-6,9,4);x.fill();x.fillStyle='rgba(255,255,255,.75)';x.fillRect(ex-1,ey-3,5,2)}
+  else{const r=L.eyes==='big'?5.5:4;x.fillStyle='#fff';x.beginPath();x.arc(ex,ey,r,0,7);x.fill();
+    x.fillStyle='#13203a';x.beginPath();x.arc(ex+f*1.5,ey+(L.eyes==='sleepy'?1.5:0),r*.5,0,7);x.fill();
+    if(L.eyes==='sleepy'){x.fillStyle=b;x.fillRect(ex-r-1,ey-r-1,r*2+2,r+1)}
+    if(L.eyes==='angry'){x.strokeStyle='#13203a';x.lineWidth=2;x.beginPath();x.moveTo(ex-f*5,ey-8);x.lineTo(ex+f*5,ey-4);x.stroke()}}
+  if(L.extra==='glasses'){x.strokeStyle='#13203a';x.lineWidth=1.5;x.beginPath();x.arc(ex,ey,5.5,0,7);x.moveTo(ex-f*5.5,ey);x.lineTo(f>0?px+2:px+w-2,ey-1);x.stroke()}
+  if(L.extra==='scarf'){x.fillStyle=a;x.fillRect(px-1,py+h*.5,w+2,5);x.fillRect(back-f*2-2,py+h*.5,4,11)}
+  if(L.extra==='sword'){const hx=cx+f*(w/2+3);x.strokeStyle='#d9d9d9';x.lineWidth=3;x.beginPath();x.moveTo(hx,py+h*.65);x.lineTo(hx+f*4,py+h*.65-18);x.stroke();x.strokeStyle=a;x.beginPath();x.moveTo(hx-4,py+h*.67);x.lineTo(hx+4,py+h*.62);x.stroke()}
+  x.fillStyle=a;
+  if(L.hat==='crown'){x.fillStyle='#ffd23f';x.beginPath();x.moveTo(px+3,py+2);x.lineTo(px+3,py-8);x.lineTo(px+w*.3,py-3);x.lineTo(cx,py-10);x.lineTo(px+w*.7,py-3);x.lineTo(px+w-3,py-8);x.lineTo(px+w-3,py+2);x.fill()}
+  else if(L.hat==='wizard'){x.beginPath();x.moveTo(px-2,py+3);x.lineTo(cx-f*4,py-22);x.lineTo(px+w+2,py+3);x.fill();x.fillStyle='#ffd23f';x.beginPath();x.arc(cx,py-6,2,0,7);x.fill()}
+  else if(L.hat==='cap'){x.beginPath();x.ellipse(cx,py+3,w/2,7,0,Math.PI,0);x.fill();x.fillRect(f>0?cx:cx-w*.8,py+1,w*.8,3)}
+  else if(L.hat==='helmet'){x.fillStyle='rgba(220,230,240,.5)';x.strokeStyle='#e5e5e5';x.lineWidth=2;x.beginPath();x.ellipse(cx,py+h*.36,w*.62,h*.44,0,0,7);x.fill();x.stroke()}
+  else if(L.hat==='ears'){for(const s of [-1,1]){x.fillStyle=b;x.beginPath();x.moveTo(cx+s*w*.42,py+4);x.lineTo(cx+s*w*.34,py-9);x.lineTo(cx+s*w*.1,py+3);x.fill();x.fillStyle=a;x.beginPath();x.moveTo(cx+s*w*.34,py+2);x.lineTo(cx+s*w*.31,py-4);x.lineTo(cx+s*w*.2,py+2);x.fill()}}
+  else if(L.hat==='horns'){x.fillStyle='#f1e3c8';for(const s of [-1,1]){x.beginPath();x.moveTo(cx+s*w*.38,py+3);x.lineTo(cx+s*w*.52,py-9);x.lineTo(cx+s*w*.14,py+2);x.fill()}}
+  else if(L.hat==='bow'){const bx=cx-f*w*.25;x.beginPath();x.moveTo(bx,py);x.lineTo(bx-7,py-6);x.lineTo(bx-7,py+5);x.closePath();x.moveTo(bx,py);x.lineTo(bx+7,py-6);x.lineTo(bx+7,py+5);x.closePath();x.fill()}
+  else if(L.hat==='antenna'){x.strokeStyle='#13203a';x.lineWidth=2;x.beginPath();x.moveTo(cx,py);x.lineTo(cx,py-10);x.stroke();x.beginPath();x.arc(cx,py-11,3.5,0,7);x.fill()}
+  x.restore()}
+function paintAvatars(){const tm=performance.now()/1000;document.querySelectorAll('canvas.av').forEach(c=>{const p=S.players.find(p=>p.id===c.dataset.pid);if(!p)return;
+  const L=lookOf(p),[w,h]=SIZE[L.shape]||SIZE.blob,x=c.getContext('2d'),k=c.width/52;x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,52,52);drawChar(x,L,(52-w)/2,(52-h)/2+6,w,h,1,tm)})}
+
 // gedeelde staat (wordt naar echte controllers gestuurd)
-let S={step:'lobby',room:Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWZ'[Math.random()*18|0]).join(''),players:[],qi:0,qs:[],mix:null,cfg:null};
+let S={step:'lobby',room:Array.from({length:4},()=>'BCDFGHJKLMNPRSTVWZ'[Math.random()*18|0]).join(''),players:[],qi:0,qs:[],mix:null,cfg:null,looks:null};
 const input={};let myId=null;
 
 // --- "AI": interesses herkennen ---
@@ -213,10 +260,12 @@ function tally(q,qi){const c={};(q.opts||[]).forEach(o=>c[o.v]=0);S.players.forE
 function winner(q,qi){const c=tally(q,qi);return Object.keys(c).sort((a,b)=>c[b]-c[a]||Math.random()-.5)[0]}
 function nextQ(){
   if(S.qi===0){const words=S.players.flatMap(p=>p.ans[0]||[]);const m=matchThemes(words);
-    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom};S.qs.push(mkQ(0,reaction(m)+' Nu een paar keuzes over het spel zelf.'))}
+    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom};
+    S.qs.push({kind:'avatar',ask:'Hoe ziet jouw poppetje eruit?',say:reaction(m)+' Nu het leukste deel: bedenk je eigen poppetje! Beschrijf op je telefoon hoe het eruitziet, bijvoorbeeld "een groene draak met een kroon". Daar speel je straks mee.'})}
+  else if(S.qs[S.qi].kind==='avatar')S.qs.push(mkQ(0,'Wat een creaties! Nu een paar keuzes over het spel zelf.'))
   else{const q=S.qs[S.qi],v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;
     if(S.qi===NQ-1)return generate();
-    S.qs.push(mkQ(S.qi,FB[v]||'Goed!'))}
+    S.qs.push(mkQ(S.qi-1,FB[v]||'Goed!'))}
   S.qi++;sync();
 }
 function act(pid,a){
@@ -227,13 +276,14 @@ function act(pid,a){
   if(q.kind==='text'){const cur=p.ans[0]||[];
     if(a.k==='add'){const v=String(a.v).trim().slice(0,40);if(v&&cur.length<q.max&&!cur.includes(v))p.ans[0]=cur.concat(v)}
     if(a.k==='del')p.ans[0]=cur.filter((_,i)=>i!==+a.v)}
+  else if(q.kind==='avatar'){if(a.k==='add'){const v=String(a.v).trim().slice(0,80);if(v)p.ans[S.qi]=v}}
   else if(a.k==='x')p.ans[S.qi]=a.v;
   sync();
 }
 function addPlayer(name,id,remote){if(S.players.length>=4||S.step!=='lobby'||S.players.some(p=>p.id===id))return null;id=id||'p'+Math.random().toString(36).slice(2,8);
   S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:COLORS[S.players.length],ans:{},remote:!!remote});sync();return id}
 function autofill(){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
-  S.players.forEach((p,i)=>{if(answered(p))return;p.ans[S.qi]=q.kind==='text'?[pool[i*2]]:q.opts[Math.random()*q.opts.length|0].v});sync()}
+  S.players.forEach((p,i)=>{if(answered(p))return;p.ans[S.qi]=q.kind==='text'?[pool[i*2]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v});sync()}
 const answered=p=>{const v=p.ans[S.qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
 
 // --- schermen ---
@@ -259,12 +309,13 @@ function renderStage(){
     const q=S.qs[S.qi],all=S.players.every(answered);let body;
     if(q.kind==='text'){const items=S.players.flatMap(p=>(p.ans[0]||[]).map(w=>({w,p})));
       body=`<div class="cloud">${items.map(({w,p})=>{const k=themeOf(w);return `<span class="word" style="border-color:${p.color}">${esc(w)}<small>${k?'herkend: '+THEMES[k].label.toLowerCase():'nieuw voor de AI'}</small></span>`}).join('')||'<p class="note">Nog niks getypt. Gebruik de telefoons hiernaast.</p>'}</div>`}
+    else if(q.kind==='avatar'){body=`<div class="cards">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
     else{body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
       return `<div class="card ${vs.length?'hot':''}"><h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>`}
     st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van ${NQ}</small></div></div>
       <h2 class="qtitle">${esc(q.ask)}</h2>${body}
       <div class="row"><div class="who" aria-label="Wie heeft geantwoord">${S.players.map(p=>`<span class="dot ${answered(p)?'ok':''}" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div>
-      <button class="sec" id="auto">${q.kind==='text'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===NQ-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
+      <button class="sec" id="auto">${q.kind!=='vote'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===NQ-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
     $('auto').onclick=autofill;$('next').onclick=nextQ;
   } else if(S.step==='gen'){
     const A=S.mix.A,B=S.mix.B,o=k=>PICKS.find(P=>P.key===k).opts.find(x=>x.v===String(S.mix[k])).t;
@@ -290,13 +341,14 @@ function renderStage(){
       <details><summary>Speldescriptie (JSON)</summary><pre id="json"></pre></details>
       <p class="note" style="margin:0">${NET.ai?'Knoppen werken direct. Een getypte wens gaat naar Claude, die het spel aanpast.':'Wensen worden met trefwoorden verwerkt. Met een API-sleutel op de server doet Claude dit.'}</p></div></div>`;
     $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
-    $('restart').onclick=()=>{S.step='lobby';S.players.forEach(p=>p.ans={});G=null;sync()};
+    $('restart').onclick=()=>{S.step='lobby';S.looks=null;S.players.forEach(p=>p.ans={});G=null;sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
     $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){$('wi').value='';typedWish(v)}};
     const sp=G.spec;if(sp.intro)say(sp.intro);
     say(`Klaar! Speel "${sp.title}". ${sp.goal_text?sp.goal_text+' ':''}${goalText()}`);
     const extra=[sp.physics.gravity==='low'?'lage zwaartekracht':sp.physics.gravity==='high'?'zware zwaartekracht':'',sp.physics.double_jump?'dubbele sprong':'',sp.enemy.chases?`${sp.enemy.name} die achter je aan komen`:''].filter(Boolean);
     say(`In dit level: ${sp.zones.map(z=>z.name).join(' → ')}.${extra.length?' Let op: '+extra.join(', ')+'.':''}${sp.powerups.length?' Power-ups: '+sp.powerups.map(p=>`${p.name} (${p.description.replace(/\.$/,'')})`).join(', ')+'.':''}`);
+    const named=sp.characters.filter(c=>c.name);if(named.length)say('Poppetjes: '+named.map(c=>`${c.player_name} speelt als ${c.name}`).join(', ')+'.');
     updHud();showJson();
   }
 }
@@ -312,10 +364,11 @@ function phoneHTML(p){
       body=`<p>${esc(q.ask)} Typ maximaal ${q.max} dingen.</p>
       <div class="chips">${list.map((w,i)=>`<button class="chip on" data-pid="${p.id}" data-del="${i}" aria-label="Verwijder ${esc(w)}">${esc(w)} ✕</button>`).join('')}</div>
       ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="40" placeholder="Bijv. Lord of the Rings" aria-label="Interesse"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
+    else if(q.kind==='avatar')body=`<p>${esc(q.ask)} Beschrijf het in een paar woorden.</p><canvas class="av" data-pid="${p.id}" width="120" height="120" style="align-self:center"></canvas>${v?`<p>"${esc(v)}"</p>`:''}<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="80" placeholder="Bijv. een groene draak met een kroon" aria-label="Omschrijving van je poppetje"><button class="pri">${v?'Wijzig':'Klaar'}</button></form>`;
     else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}"><b>${esc(o.t)}</b><small>${esc(o.d)}</small></button>`).join('');
-    if(answered(p)&&q.kind!=='text')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
+    if(answered(p)&&q.kind==='vote')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
   else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
-  else if(S.step==='play')body=`<p>Je bent ${esc(p.name)}. Toetsen: ${KEYTXT[S.players.indexOf(p)]}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
+  else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. Toetsen: ${KEYTXT[S.players.indexOf(p)]}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
   return `<div class="phone"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
 }
 function renderPhones(){
@@ -330,7 +383,7 @@ function renderPhones(){
   if(S.step==='play'&&box.querySelectorAll('.pad').length===S.players.filter(p=>!p.remote).length)return;
   box.innerHTML=`<h3>Telefoons</h3>`+(S.players.map(p=>p.remote?`<div class="phone" style="min-height:0"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div><p>Speelt op een echte telefoon.</p></div>`:phoneHTML(p)).join('')||'<div class="phone"><p>Voeg links een speler toe; die verschijnt hier als telefoon.</p></div>');restore();
 }
-function sync(){renderStage();renderPhones();if(!isCtl)send({type:'state',S:JSON.parse(JSON.stringify(S))})}
+function sync(){renderStage();renderPhones();paintAvatars();if(!isCtl)send({type:'state',S:JSON.parse(JSON.stringify(S))})}
 
 // telefoon-knoppen
 const phones=$('phones');
@@ -362,6 +415,7 @@ function localSpec(){const m=S.mix,A=m.A,B=m.B,r=rng(Math.random()*1e9|0),pick=a
     physics:{gravity:pick(['low','normal','normal','high']),speed:'normal',jump:'normal',double_jump:r()<.3},
     powerups:Object.keys(PU_NAME).sort(()=>r()-.5).slice(0,1+(r()*2|0)).map(k=>({kind:k,name:PU_NAME[k],description:PU_DESC[k]})),
     goal:{time_limit_seconds:60},
+    characters:S.players.map(p=>({player_name:p.name,...localLook(p.ans[1],p.color,'')})),
     zones:Array.from({length:nz},(_,i)=>({name:i===0?'Het Begin':names.filter(n=>n!=='Het Begin')[i],length:pick(['short','medium','long']),ground:i===0?'solid':pick(['solid','gaps','gaps','islands']),
       platforms:pick(['few','many','stairs','moving']),hazard:i===0?'none':pick(['none','none','spikes','lava']),enemies:r()*3|0,items:2+(r()*5|0),powerup:r()<.5}))};
 }
@@ -379,7 +433,10 @@ function normSpec(sp,base){sp=sp&&typeof sp==='object'?sp:{};
     enemy:{name:t(e.name,base.enemy.name,40),size:en(e.size,['small','normal','big'],base.enemy.size),speed:en(e.speed,['slow','normal','fast'],base.enemy.speed),chases:bo(e.chases,base.enemy.chases)},
     physics:{gravity:en(ph.gravity,['low','normal','high'],base.physics.gravity),speed:en(ph.speed,['slow','normal','fast'],base.physics.speed),jump:en(ph.jump,['low','normal','high'],base.physics.jump),double_jump:bo(ph.double_jump,base.physics.double_jump)},
     powerups:pus??base.powerups,goal:{time_limit_seconds:n(sp.goal?.time_limit_seconds,30,120,base.goal.time_limit_seconds)},
-    zones:zones.length>=2?zones:base.zones};
+    zones:zones.length>=2?zones:base.zones,
+    characters:base.characters.map((bc,i)=>{const list=Array.isArray(sp.characters)?sp.characters:[],a=list.find(c=>c?.player_name===bc.player_name)||list[i]||{};
+      return {player_name:bc.player_name,name:t(a.character_name??a.name,bc.name,24),body:hx(a.body_color??a.body,bc.body),accent:hx(a.accent_color??a.accent,bc.accent),
+        shape:en(a.shape,LOOK.shape,bc.shape),hat:en(a.hat,LOOK.hat,bc.hat),eyes:en(a.eyes,LOOK.eyes,bc.eyes),extra:en(a.extra,LOOK.extra,bc.extra)}})};
 }
 const choiceLabels=()=>{const lab=k=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(S.mix[k]))?.t;return {modus:lab('mode'),soort:lab('type'),sfeer:lab('look'),vijanden:lab('enemy'),moeilijkheid:lab('diff')}};
 async function post(url,body,ms){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
@@ -390,11 +447,11 @@ function generate(){
   S.step='gen';sync();const m=S.mix;
   S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode,type:m.type,enemy:m.enemy,look:m.look};
   const base=localSpec();
-  const ask=SERVER&&NET.ai?post('/api/generate',{interests:m.words,choices:choiceLabels()},45000):Promise.resolve({ok:0,reason:SERVER?'geen API-sleutel op de server':'losse preview zonder server'});
+  const ask=SERVER&&NET.ai?post('/api/generate',{interests:m.words,choices:choiceLabels(),characters:S.players.map(p=>({player:p.name,description:p.ans[1]||''}))},45000):Promise.resolve({ok:0,reason:SERVER?'geen API-sleutel op de server':'losse preview zonder server'});
   Promise.all([ask,new Promise(r=>setTimeout(r,2600))]).then(([res])=>{
     G={spec:res.ok?normSpec(res.spec,base):base,source:res.ok?`Claude (${res.source||'AI'})`:'trefwoorden',reason:res.ok?'':res.reason};
     if(!res.ok)console.warn('AI-GameBuilder: reservegenerator gebruikt:',res.reason);
-    buildLevel();S.step='play';sync();loop()});
+    S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));buildLevel();S.step='play';sync();loop()});
 }
 const GY=370,VW=768,VH=432;
 function physics(){const p=G.spec.physics,g={low:.42,normal:.62,high:.82}[p.gravity],h={low:105,normal:130,high:165}[p.jump];
@@ -431,7 +488,7 @@ function buildLevel(){
 }
 function resetRun(){G.got=0;G.t0=performance.now();G.won=0;G.cam=0;G.slow=0;G.toast=null;
   G.L.items.forEach(i=>i.got=0);G.L.boxes.forEach(b=>b.got=0);G.L.enemies.forEach(e=>{e.alive=1;if(e.t==='jump'){e.y=GY-e.h;e.vy=0}});
-  G.ps=S.players.map((p,i)=>({id:p.id,color:p.color,name:p.name,x:60+i*40,y:GY-34,w:28,h:34,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1,score:0,kills:0,fx:{speed:0,sj:0,mag:0,dbl:0},shield:0,jPrev:0,dj:0,plat:null}));
+  G.ps=S.players.map((p,i)=>{const look=G.spec.characters?.[i]||localLook(p.ans[1],p.color,''),[w,h]=SIZE[look.shape]||SIZE.blob;return {id:p.id,color:p.color,name:p.name,look,x:60+i*40,y:GY-h,w,h,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1,score:0,kills:0,fx:{speed:0,sj:0,mag:0,dbl:0},shield:0,jPrev:0,dj:0,plat:null}});
   $('over')?.classList.remove('on');}
 const team=()=>G.ps.reduce((s,p)=>s+p.score,0);
 const goalType=()=>S.cfg.type==='defeat'&&!G.L.enemies.length?'race':S.cfg.type;
@@ -530,9 +587,8 @@ function draw(){
   x.font='800 14px Nunito,sans-serif';x.textAlign='center';
   for(const p of G.ps){if(p.inv&&(p.inv>>3)%2)continue;x.fillStyle='rgba(0,0,0,.2)';x.fillRect(p.x+2,p.y+p.h-2,p.w,4);
     if(p.shield||p.fx.speed||p.fx.sj||p.fx.mag||p.fx.dbl){x.strokeStyle=co.accent;x.lineWidth=3;x.beginPath();x.arc(p.x+p.w/2,p.y+p.h/2,26,0,7);x.stroke()}
-    x.fillStyle=p.color;x.beginPath();x.roundRect(p.x,p.y,p.w,p.h,9);x.fill();x.fillStyle='rgba(255,255,255,.35)';x.fillRect(p.x+4,p.y+3,p.w-8,4);
-    x.fillStyle='#fff';x.fillRect(p.x+(p.face>0?14:4),p.y+9,8,9);x.fillStyle='#13203a';x.fillRect(p.x+(p.face>0?18:5),p.y+11,4,5);
-    x.fillStyle=night?'#fff':'#13203a';x.fillText(p.name,p.x+p.w/2,p.y-8)}
+    drawChar(x,p.look,p.x,p.y,p.w,p.h,p.face,tm);
+    x.fillStyle=night?'#fff':'#13203a';x.fillText(p.name,p.x+p.w/2,p.y-(['crown','wizard','ears','horns','antenna'].includes(p.look.hat)?24:8))}
   x.restore();
   if(G.toast){x.font='800 16px Nunito,sans-serif';x.textAlign='center';const tw=Math.min(VW-40,x.measureText(G.toast.t).width+28);x.fillStyle='rgba(10,16,32,.85)';x.beginPath();x.roundRect(VW/2-tw/2,14,tw,34,12);x.fill();x.fillStyle='#ffd23f';x.fillText(G.toast.t,VW/2,37,VW-60)}
 }
@@ -545,7 +601,7 @@ async function typedWish(v){
   if(!(SERVER&&NET.ai))return say(wish(v)+' (zonder AI, met trefwoorden)',v);
   const el=say('Claude denkt na…',v);
   const res=await post('/api/wish',{wish:v,spec:G.spec,choices:choiceLabels()},45000);
-  if(res.ok&&res.spec){G.spec=normSpec(res.spec,G.spec);G.source=`Claude (${res.source||'AI'})`;buildLevel();updHud();showJson();el.textContent=res.reply||'Aangepast!'}
+  if(res.ok&&res.spec){G.spec=normSpec(res.spec,G.spec);G.source=`Claude (${res.source||'AI'})`;S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));buildLevel();sync();updHud();showJson();el.textContent=res.reply||'Aangepast!'}
   else{console.warn('AI-GameBuilder: wens via trefwoorden:',res.reason);el.textContent=`Claude kon dit niet (${res.reason}). Met trefwoorden: ${wish(v)}`}
 }
 function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has=(...w)=>w.some(x=>t.includes(x)),up=(v,l)=>l[Math.min(l.length-1,l.indexOf(v)+1)],down=(v,l)=>l[Math.max(0,l.indexOf(v)-1)];
@@ -572,7 +628,7 @@ function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has
 
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
 function onMsg(m){if(!m)return;
-  if(isCtl){if(m.type==='state'){S=m.S;renderPhones()}return}
+  if(isCtl){if(m.type==='state'){S=m.S;renderPhones();paintAvatars()}return}
   if(m.type==='join'){addPlayer(m.name,m.id,true)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()}
 if(chan)chan.onmessage=({data})=>onMsg(data);
 if(sock){sock.on('msg',onMsg);

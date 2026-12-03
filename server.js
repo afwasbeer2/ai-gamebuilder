@@ -78,6 +78,15 @@ const Spec = z.object({
   })).describe('0 tot 3 power-ups'),
   goal: z.object({ time_limit_seconds: z.number().int().describe('30 tot 120, alleen gebruikt bij verzamelen') }),
   zones: z.array(Zone).describe('3 tot 6 zones die samen het level vormen, van makkelijk naar spannend'),
+  characters: z.array(z.object({
+    player_name: z.string().describe('Precies de naam van de speler'),
+    character_name: z.string().describe('Leuke naam voor het poppetje'),
+    body_color: z.string(), accent_color: z.string(),
+    shape: z.enum(['blob', 'round', 'tall', 'square']),
+    hat: z.enum(['none', 'cap', 'crown', 'wizard', 'helmet', 'ears', 'horns', 'bow', 'antenna']),
+    eyes: z.enum(['normal', 'big', 'sleepy', 'angry', 'visor']),
+    extra: z.enum(['none', 'cape', 'scarf', 'wings', 'tail', 'sword', 'backpack', 'glasses']),
+  })).describe('Precies één poppetje per speler, gemaakt van hun eigen omschrijving'),
 });
 
 const SYSTEM = `Je bent de AI-gids en game-ontwerper van AI-GameBuilder, een partyspel waarin een groep vrienden samen een 2D-platformspel maakt.
@@ -88,7 +97,8 @@ Regels:
 - Maak het ontwerp echt passend en verrassend: kies natuurkunde, achtergrond, zones, gevaren, vijandgedrag en power-ups die bij het verhaal horen. Een ruimtespel kan lage zwaartekracht hebben, een vulkaanwereld lava, een stad een trap omhoog.
 - Respecteer de spelkeuzes: bij "Geen vijanden" zet je enemies overal op 0; bij "Rustig" weinig gevaren; bij "Chaos" veel gevaren en vijanden.
 - Kies kleuren met genoeg contrast tussen lucht, grond, platforms, vijanden en verzamelobjecten.
-- Zet night op true als de sfeer donker is of de wereld duidelijk 's nachts speelt.`;
+- Zet night op true als de sfeer donker is of de wereld duidelijk 's nachts speelt.
+- Elke speler heeft zelf een poppetje omschreven. Maak daarvan een poppetje dat er zo goed mogelijk op lijkt met de beschikbare onderdelen (vorm, kleuren, hoofddeksel, ogen, extra) en geef het een leuke naam. Een draak krijgt bijvoorbeeld hoorns, vleugels of een staart. Gebruik de spelersnaam precies zoals gegeven. Heeft een speler niets omschreven, verzin dan zelf iets passends bij de wereld.`;
 
 const WISH_SYSTEM = `${SYSTEM}
 Nu speelt de groep al. Je krijgt het huidige spelontwerp (JSON) en een wens van de spelers.
@@ -143,9 +153,10 @@ app.post('/api/generate', async (req, res) => {
   const interests = (Array.isArray(req.body?.interests) ? req.body.interests : []).slice(0, 16).map(w => str(w, 40)).filter(Boolean);
   if (!interests.length) return res.status(400).json({ fallback: true, reason: 'Geen interesses ontvangen' });
   const choices = readChoices(req.body?.choices);
+  const chars = (Array.isArray(req.body?.characters) ? req.body.characters : []).slice(0, 4).map(c => ({ player: str(c?.player, 14), description: str(c?.description, 80) })).filter(c => c.player);
   console.log(`[generate] interesses: ${interests.join(', ')} | keuzes: ${Object.values(choices).join(', ')}`);
   try {
-    const spec = await askClaude(SYSTEM, `Interesses van de spelers:\n${interests.map(w => `- ${w}`).join('\n')}\n\nSpelkeuzes:\n${listText(choices)}\n\nExtra: ${twist()}`, Spec, 'generate');
+    const spec = await askClaude(SYSTEM, `Interesses van de spelers:\n${interests.map(w => `- ${w}`).join('\n')}\n\nSpelkeuzes:\n${listText(choices)}\n\nPoppetjes die de spelers zelf omschreven:\n${chars.map(c => `- ${c.player}: ${c.description || '(niets omschreven)'}`).join('\n') || '- (geen)'}\n\nExtra: ${twist()}`, Spec, 'generate');
     res.json({ spec, source: MODEL });
   } catch (e) { res.status(502).json({ fallback: true, reason: e.message }); }
 });

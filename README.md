@@ -6,9 +6,10 @@ Schoolproject: een webapp waarmee een groep (bijvoorbeeld vrienden op een feestj
 
 1. **Lobby**: het grote scherm toont een kamercode en een echte QR-code. Spelers scannen die met hun telefoon (max. 4).
 2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings".
-3. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel, hoe de wereld eruitziet, wat voor vijanden en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
-4. **AI ontwerpt het spel**: de server vraagt Claude (Haiku) om een volledig spelontwerp in JSON: verhaal en missie, wereld en achtergrond, kleuren, natuurkunde (zwaartekracht, snelheid, sprong, dubbele sprong), vijanden (grootte, snelheid, achtervolgen), power-ups met eigen namen, en 3 tot 6 levelzones met grond, platforms (trap, bewegend), gevaren (stekels, lava), vijanden en verzamelobjecten. De browser controleert dat ontwerp en bouwt er het level mee.
-5. **Spelen en aanpassen**: de telefoons worden controllers. De knoppen (moeilijker, nachtmodus, ...) werken direct. Een getypte wens, zoals "maak er een vulkaanwereld van", gaat naar Claude, die het ontwerp aanpast.
+3. **Eigen poppetje**: iedereen beschrijft op z'n telefoon hoe zijn of haar poppetje eruitziet, bijvoorbeeld "een groene draak met een kroon". Je ziet meteen een schets. Claude maakt er het echte poppetje van (vorm, kleuren, hoofddeksel, ogen en een extra zoals cape, vleugels of zwaard) en geeft het een naam. Daar speel je mee.
+4. **Spelkeuzes (vaste opties met uitleg)**: samen (PvE) of tegen elkaar (PvP), soort spel, hoe de wereld eruitziet, wat voor vijanden en moeilijkheid. Elke optie legt in gewone taal uit wat hij betekent.
+5. **AI ontwerpt het spel**: de server vraagt Claude (Haiku) om een volledig spelontwerp in JSON: verhaal en missie, wereld en achtergrond, kleuren, natuurkunde (zwaartekracht, snelheid, sprong, dubbele sprong), vijanden (grootte, snelheid, achtervolgen), power-ups met eigen namen, en 3 tot 6 levelzones met grond, platforms (trap, bewegend), gevaren (stekels, lava), vijanden en verzamelobjecten. De browser controleert dat ontwerp en bouwt er het level mee.
+6. **Spelen en aanpassen**: de telefoons worden controllers. De knoppen (moeilijker, nachtmodus, ...) werken direct. Een getypte wens, zoals "maak er een vulkaanwereld van", gaat naar Claude, die het ontwerp aanpast.
 
 Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde reservegenerator. Tijdens het spelen zie je altijd een label: groen **"Ontworpen door Claude"** of oranje **"Reservegenerator"** met de reden.
 

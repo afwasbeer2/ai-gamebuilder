@@ -24,6 +24,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 input{background:var(--bg);border:2px solid var(--line);border-radius:12px;min-height:44px;padding:8px 12px;font-size:16px}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px);border-bottom:2px solid var(--line)}
 .logo{font:800 26px "Baloo 2",sans-serif}.logo b{color:var(--sun)}
+.ver{font:700 12px Nunito,sans-serif;color:var(--mute);border:2px solid var(--line);border-radius:99px;padding:2px 8px;vertical-align:middle}
 .steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:800}
 .steps li{padding:4px 12px;border-radius:99px;color:var(--mute);border:2px solid var(--line)}
 .steps li.on{background:var(--coral);border-color:var(--coral);color:#fff}
@@ -127,7 +128,7 @@ canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:
 </head>
 <body>
 <header>
-  <div class="logo">AI-Game<b>Builder</b></div>
+  <div class="logo">AI-Game<b>Builder</b> <small class="ver">v2 in ontwikkeling</small></div>
   <ol class="steps" id="steps"><li>1. Lobby</li><li>2. Vragen</li><li>3. AI bouwt</li><li>4. Spelen</li></ol>
 </header>
 <main>

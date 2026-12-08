@@ -77,6 +77,7 @@ Speler 5 tot en met 12 spelen met hun telefoon.
 - `server.js`: webserver, kamers, QR-code, de Claude-aanroep en opgeslagen spellen (`/api/games`)
 - `data/games.json`: opgeslagen spellen (wordt vanzelf gemaakt, staat niet op GitHub)
 - `public/index.html`: groot scherm, telefooncontroller (`/c/KAMERCODE`) en het spel
+- `CHANGELOG.md`: wat er per versie veranderd is (versie 1 staat vast op de branch `versie-1`)
 - `render.yaml`: instellingen voor Render
 - `.env.example`: voorbeeld voor je eigen `.env`
 

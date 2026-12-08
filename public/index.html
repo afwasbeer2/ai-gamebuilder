@@ -118,7 +118,11 @@ svg.ill{display:block;width:100%;height:auto;border-radius:12px}
 .gconf{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px;border-radius:14px;background:var(--bg);border:2px solid var(--coral)}.gconf small{color:var(--mute)}.gconf button{min-height:36px;padding:4px 10px;font-size:14px}
 .gcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px;border:2px solid var(--line)}.gcard .sw{width:100%;height:54px}.gcard small{font-weight:600;color:var(--mute);font-size:12px}.gcard .gc{letter-spacing:2px;color:var(--sun)}
 .saved{display:flex;flex-direction:column;gap:6px;background:var(--bg2);border-radius:14px;padding:10px}.saved small{color:var(--mute);font-size:13px}.bigcode{font:800 30px "Baloo 2";letter-spacing:4px;color:var(--sun)}
-.phone.mini{min-height:0}.ctl-only .opt svg.ill{width:100px}
+.phone.mini{min-height:0}
+iframe.sb{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.how{background:var(--card);border-radius:14px;padding:10px 14px;margin-top:10px}.how h3{font-size:18px}.how p{margin:4px 0 0;color:var(--mute)}
+.pad.v2{display:flex;flex-direction:column;gap:8px}.dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.dpad.lr{grid-template-columns:1fr 1fr}.dpad button{min-height:56px;font-size:22px}
+.ab{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:8px}.ab button{min-height:64px;font-size:17px}.bbtn{background:#3a86ff;color:#fff}.ctl-only .opt svg.ill{width:100px}
 .err{background:var(--coral);color:#fff;font-weight:800;border-radius:12px;padding:8px 12px;margin:0 0 12px}
 canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:16px}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
@@ -135,6 +139,166 @@ canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:
   <section class="stage" id="stage" aria-live="polite"></section>
   <aside class="phones" id="phones"></aside>
 </main>
+<script type="text/plain" id="ex-muntenjacht">
+// Voorbeeldspel "Muntenjacht" (bovenaanzicht, actie). Iedereen loopt tegelijk rond,
+// pakt zoveel mogelijk spullen en ontwijkt de zwervende vijanden. Na de tijd is het spel voorbij.
+let items, foes, timeLeft, total;
+function init(g) {
+  timeLeft = 60 - g.theme.difficulty * 10;
+  total = 0;
+  const n = g.players.length;
+  g.players.forEach((p, i) => {
+    p.x = 80 + (i % 6) * ((g.W - 160) / 5);
+    p.y = n > 6 && i >= 6 ? 400 : 160;
+    p.score = 0; p.hurt = 0; p.face = 1;
+  });
+  items = [];
+  for (let i = 0; i < 6 + n; i++) items.push(newItem(g));
+  foes = [];
+  for (let i = 0; i < 2 + g.theme.difficulty * 2; i++) {
+    foes.push({ x: 100 + g.rand() * (g.W - 200), y: 120 + g.rand() * (g.H - 200), vx: (g.rand() < .5 ? -1 : 1) * (90 + g.rand() * 60), vy: (g.rand() < .5 ? -1 : 1) * (70 + g.rand() * 60) });
+  }
+}
+function newItem(g) { return { x: 40 + g.rand() * (g.W - 80), y: 90 + g.rand() * (g.H - 130), t: g.rand() * 6 }; }
+function update(g, dt) {
+  timeLeft -= dt;
+  if (timeLeft <= 0) return finish(g);
+  const speed = 230;
+  g.players.forEach((p, i) => {
+    const k = g.input(i);
+    if (k.left) { p.x -= speed * dt; p.face = -1; }
+    if (k.right) { p.x += speed * dt; p.face = 1; }
+    if (k.up) p.y -= speed * dt;
+    if (k.down) p.y += speed * dt;
+    p.x = Math.max(20, Math.min(g.W - 20, p.x));
+    p.y = Math.max(80, Math.min(g.H - 20, p.y));
+    if (p.hurt > 0) p.hurt -= dt;
+    for (let j = 0; j < items.length; j++) {
+      if (Math.hypot(items[j].x - p.x, items[j].y - p.y) < 30) { p.score += 1; total += 1; items[j] = newItem(g); }
+    }
+    for (const f of foes) {
+      if (p.hurt <= 0 && Math.hypot(f.x - p.x, f.y - p.y) < 32) { p.score = Math.max(0, p.score - 2); p.hurt = 1.5; }
+    }
+  });
+  for (const f of foes) {
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.x < 30 || f.x > g.W - 30) f.vx *= -1;
+    if (f.y < 90 || f.y > g.H - 30) f.vy *= -1;
+  }
+}
+function finish(g) {
+  if (g.mode === 'pvp') {
+    const best = g.players.reduce((a, b) => (b.score > a.score ? b : a));
+    g.end({ winner: best.index, message: best.name + ' wint met ' + best.score + ' ' + g.theme.items + '!' });
+  } else {
+    g.end({ message: 'Samen ' + total + ' ' + g.theme.items + ' verzameld!' });
+  }
+}
+function draw(g, ctx) {
+  ctx.fillStyle = g.colors.background; ctx.fillRect(0, 0, g.W, g.H);
+  ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 2;
+  for (let x = 0; x < g.W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 70); ctx.lineTo(x, g.H); ctx.stroke(); }
+  for (const it of items) {
+    const bob = Math.sin(g.time * 4 + it.t) * 3;
+    ctx.fillStyle = g.colors.accent; ctx.beginPath(); ctx.arc(it.x, it.y + bob, 11, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.stroke();
+  }
+  for (const f of foes) {
+    ctx.fillStyle = '#2b1d3a'; ctx.beginPath(); ctx.arc(f.x, f.y, 20, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(f.x - 7, f.y - 4, 5, 0, 7); ctx.arc(f.x + 7, f.y - 4, 5, 0, 7); ctx.fill();
+  }
+  g.players.forEach((p, i) => {
+    if (p.hurt > 0 && Math.floor(g.time * 10) % 2) return;
+    g.drawPlayer(ctx, i, p.x - 20, p.y - 24, 40, p.face);
+    g.text(ctx, p.name, p.x, p.y - 30, { size: 13, align: 'center' });
+  });
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, g.W, 64);
+  g.text(ctx, 'Nog ' + Math.ceil(timeLeft) + ' s', 16, 40, { size: 26 });
+  if (g.mode === 'pvp') {
+    g.players.forEach((p, i) => {
+      const x = 170 + i * 64;
+      ctx.fillStyle = p.color; ctx.fillRect(x, 22, 14, 14);
+      g.text(ctx, p.score, x + 20, 36, { size: 18 });
+    });
+  } else {
+    g.text(ctx, 'Team: ' + total + ' ' + g.theme.items, 170, 40, { size: 24, color: g.colors.accent });
+  }
+  if (g.time < 4) g.text(ctx, 'Pak de ' + g.theme.items + ' en ontwijk de ' + g.theme.enemy + '!', g.W / 2, g.H - 30, { size: 24, align: 'center' });
+}
+</script>
+<script type="text/plain" id="ex-hogerlager">
+// Voorbeeldspel "Hoger of lager" (kaartspel, iedereen tegelijk). Er ligt een kaart open.
+// Iedereen gokt: wordt de volgende kaart hoger (omhoog) of lager (omlaag)? Goed gegokt is een punt.
+let deck, cur, next, phase, timer, round, rounds, guesses;
+const NAMES = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'B', 'V', 'H'];
+function init(g) {
+  rounds = 6 + g.theme.difficulty * 2;
+  round = 0;
+  deck = [];
+  for (let s = 0; s < 4; s++) for (let v = 1; v <= 13; v++) deck.push(v);
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(g.rand() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  cur = deck.pop();
+  g.players.forEach(p => { p.score = 0; });
+  startGuess();
+}
+function startGuess() { phase = 'guess'; timer = 7; guesses = {}; next = null; }
+function update(g, dt) {
+  timer -= dt;
+  if (phase === 'guess') {
+    g.players.forEach((p, i) => {
+      const k = g.pressed(i);
+      if (k.up) guesses[i] = 'hoger';
+      if (k.down) guesses[i] = 'lager';
+    });
+    if (timer <= 0 || Object.keys(guesses).length === g.players.length) {
+      next = deck.pop();
+      phase = 'show'; timer = 2.5;
+      g.players.forEach((p, i) => {
+        const gs = guesses[i];
+        if ((gs === 'hoger' && next >= cur) || (gs === 'lager' && next <= cur)) p.score += 1;
+      });
+    }
+  } else if (timer <= 0) {
+    cur = next; round += 1;
+    if (round >= rounds) return finish(g);
+    startGuess();
+  }
+}
+function finish(g) {
+  if (g.mode === 'pvp') {
+    const best = g.players.reduce((a, b) => (b.score > a.score ? b : a));
+    g.end({ winner: best.index, message: best.name + ' wint met ' + best.score + ' goede gokken!' });
+  } else {
+    const t = g.players.reduce((s, p) => s + p.score, 0);
+    g.end({ message: 'Samen ' + t + ' van de ' + rounds * g.players.length + ' keer goed!' });
+  }
+}
+function card(g, ctx, x, y, v, open) {
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + 6, y + 8, 140, 200);
+  ctx.fillStyle = open ? '#fffaf0' : '#3a5fcd'; ctx.beginPath(); ctx.roundRect(x, y, 140, 200, 14); ctx.fill();
+  if (!open) { g.text(ctx, '?', x + 70, y + 125, { size: 80, align: 'center', color: '#fff' }); return; }
+  g.text(ctx, NAMES[v], x + 70, y + 128, { size: 72, align: 'center', color: '#13203a' });
+  g.text(ctx, g.theme.item, x + 70, y + 180, { size: 15, align: 'center', color: '#55617a' });
+}
+function draw(g, ctx) {
+  ctx.fillStyle = g.colors.background; ctx.fillRect(0, 0, g.W, g.H);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(g.W / 2, 210, 360, 150, 0, 0, 7); ctx.fill();
+  g.text(ctx, 'Ronde ' + Math.min(round + 1, rounds) + ' van ' + rounds, 20, 36, { size: 22 });
+  if (phase === 'guess') g.text(ctx, 'Nog ' + Math.ceil(timer) + ' s', g.W - 20, 36, { size: 22, align: 'right' });
+  card(g, ctx, g.W / 2 - 160, 110, cur, true);
+  card(g, ctx, g.W / 2 + 20, 110, next, phase === 'show');
+  g.text(ctx, phase === 'guess' ? 'Hoger (omhoog) of lager (omlaag)?' : (next > cur ? 'Hoger!' : next < cur ? 'Lager!' : 'Gelijk! Iedereen goed.'), g.W / 2, 350, { size: 26, align: 'center', color: g.colors.accent });
+  const n = g.players.length, w = Math.min(150, (g.W - 40) / n);
+  g.players.forEach((p, i) => {
+    const x = 20 + i * w + w / 2, y = 470;
+    g.drawPlayer(ctx, i, x - 18, y - 70, 36, 1);
+    g.text(ctx, p.name, x, y - 2, { size: 13, align: 'center' });
+    g.text(ctx, p.score + ' pt', x, y + 20, { size: 14, align: 'center', color: p.color });
+    const gs = guesses[i];
+    if (gs) g.text(ctx, phase === 'guess' ? '✓' : (gs === 'hoger' ? '▲' : '▼'), x, y - 78, { size: 20, align: 'center', color: '#ffd23f' });
+  });
+}
+</script>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 {
@@ -142,6 +306,9 @@ const COLORS=['#ff5d73','#3a86ff','#ffd23f','#06d6a0','#ff8c00','#8338ec','#ff70
 const MAXP=12,QTIME={text:45,avatar:45,vote:30},MAJ_LEFT=10;
 const KEYS=[['ArrowLeft','ArrowRight','ArrowUp'],['a','d','w'],['j','l','i'],['f','h','t']];
 const KEYTXT=['pijltjes','A D W','J L I','F H T'];
+// versie 2: per speler links, rechts, omhoog, omlaag, A, B
+const KEYS2=[['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','m','n'],['a','d','w','s','q','e'],['j','l','i','k','u','o'],['f','h','t','g','r','y']];
+const KEYTXT2=['pijltjes, A = M, B = N','WASD, A = Q, B = E','IJKL, A = U, B = O','TFGH, A = R, B = Y'];
 // Bouwstenen waar de (gesimuleerde) AI uit kiest. Een echt taalmodel zou deze velden zelf invullen.
 const THEMES={
  fantasy:{label:'Fantasy',world:'het Betoverde Rijk',item:'ring',items:'ringen',shape:'ring',ic:'#ffd23f',enemy:'orks',sky:['#a8dadc','#457b9d'],ground:'#4a4e69',plat:'#9a8c98',hill:'#5e8c61'},
@@ -174,8 +341,16 @@ const DIFF=['Rustig','Normaal','Chaos'];
 // Vaste spelkeuzes, met uitleg voor wie de termen niet kent
 // Vaste spelkeuzes. Titel en ondertitel zijn kort; T/D passen zich aan op eerdere keuzes (thema, modus, sfeer)
 const PICKS=[
+ {key:'genre',ask:'Wat voor soort spel wordt het?',opts:[
+  {v:'platform',t:'Platformspel',d:'Rennen en springen over platforms.'},
+  {v:'race',t:'Race',d:'Van bovenaf racen. Wie is het snelst?'},
+  {v:'puzzle',t:'Puzzel',d:'Nadenken en samen oplossen.'},
+  {v:'cards',t:'Kaartspel',d:'Kaarten trekken en slim spelen.'},
+  {v:'maze',t:'Doolhof',d:'Zoek de weg en ontwijk gevaar.'},
+  {v:'sport',t:'Balspel',d:'Scoren met een bal, zoals voetbal.'},
+  {v:'surprise',t:'Verras ons!',d:'De AI bedenkt iets compleet nieuws.'}]},
  {key:'mode',ask:'Spelen jullie samen of tegen elkaar?',opts:[
-  {v:'pve',t:'Samen (PvE)',d:'Eén team tegen het spel. PvE = speler tegen omgeving.',D:A=>`Eén team tegen de ${A.enemy}. PvE = speler tegen omgeving.`},
+  {v:'pve',t:'Samen (PvE)',d:'Eén team, samen winnen. PvE = speler tegen omgeving.'},
   {v:'pvp',t:'Tegen elkaar (PvP)',d:'Ieder voor zich. PvP = speler tegen speler.'}]},
  {key:'type',ask:'Wat voor soort spel wordt het?',opts:[
   {v:'race',t:'Race naar de finish',d:'Snel naar de vlag.',D:(A,B,m)=>m.mode==='pvp'?'Wie is als eerste bij de vlag?':'Haal samen de vlag.'},
@@ -223,12 +398,20 @@ function ill(v){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(CO
    case 'fly':b=ground()+`<path d="M10 34q15-12 30 0t30 0t30 0" stroke="#fff" stroke-dasharray="3 3" fill="none" opacity=".7"/><ellipse cx="54" cy="18" rx="7" ry="4" fill="#fff" opacity=".85"/><ellipse cx="70" cy="18" rx="7" ry="4" fill="#fff" opacity=".85"/>`+foe(54,16,16);break;
    case 'jump':b=ground()+`<path d="M34 56Q60 -6 86 56" stroke="#fff" stroke-dasharray="3 3" fill="none" opacity=".7"/>`+foe(52,14,16);break;
    case 'none':b=ground()+fig(40,42,pc[0])+heart(46,32)+`<g fill="#ffd23f"><circle cx="78" cy="54" r="3"/><circle cx="92" cy="53" r="3"/><circle cx="104" cy="55" r="3"/></g>`;break;
+   case 'platform':b=`<rect x="44" y="40" width="26" height="5" rx="2" fill="${A.plat}"/><rect x="80" y="28" width="26" height="5" rx="2" fill="${A.plat}"/>`+ground()+fig(18,42,pc[0])+it(57,32)+it(93,20);break;
+   case 'puzzle':b=[0,1,2].flatMap(r=>[0,1,2].map(c=>`<rect x="${36+c*17}" y="${10+r*17}" width="15" height="15" rx="3" fill="${[pc[0],A.plat,B.ic,pc[1]][(r*3+c*2)%4]}"/>`)).join('')+`<rect x="70" y="44" width="15" height="15" rx="3" fill="none" stroke="#fff" stroke-dasharray="2 2"/>`;break;
+   case 'cards':b=[-1,0,1].map(k=>`<g transform="rotate(${k*14} 60 70)"><rect x="${48+k*6}" y="16" width="24" height="34" rx="4" fill="#fffaf0" stroke="#13203a" stroke-width=".6"/></g>`).join('')+it(60,31)+`<text x="54" y="27" font-size="7" font-weight="900" fill="#13203a">7</text>`;break;
+   case 'maze':b=`<path d="M14 10h92v52H14zM30 10v36M46 26v36M62 10v34M78 26v36M94 10v34" stroke="${A.plat}" stroke-width="4" fill="none" stroke-linecap="round"/>`+fig(17,46,pc[0])+it(100,54,3);break;
+   case 'sport':b=ground()+`<path d="M100 56V30h14v26" stroke="#fff" stroke-width="2" fill="none"/><circle cx="64" cy="50" r="6" fill="#fff" stroke="#13203a"/>`+fig(36,42,pc[0])+fig(82,42,pc[1],-1);break;
+   case 'surprise':b=`<text x="60" y="52" text-anchor="middle" font-size="42" font-weight="900" fill="#ffd23f" stroke="#13203a" stroke-width="1.5">?</text>`+star(28,20,4,'#fff')+star(94,16,5,'#fff')+star(88,52,3,'#fff');break;
    case '0':case '1':case '2':{const n=+v;b=ground([[[64,10]],[[40,14],[82,14]],[[30,16],[60,18],[92,16]]][n],n===2)+fig(10,42,pc[0])+(S.mix.enemy!=='none'&&n?foe(n===2?74:60,42)+(n===2?foe(104,42,12):''):'')+
      [0,1,2].map(k=>`<rect x="${96+k*7}" y="${16-k*4}" width="5" height="${8+k*4}" rx="1" fill="${k<=n?'#ffd23f':'rgba(255,255,255,.3)'}"/>`).join('');break}
   }
   return `<svg class="ill" viewBox="0 0 120 72" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="120" height="72" fill="url(#${gid})"/>${back(hill)}${b}</svg>`}
-const FB={pve:'Teamwork, top!',pvp:'Een echte strijd dus!',race:'Racen maar!',collect:'Grijpen maar!',defeat:'Tijd om te vechten!',sunny:'Zonnetje erbij!',dark:'Spannend!',dream:'Magisch!',wild:'Durven jullie wel!',walk:'Lopers, check.',fly:'Vliegende vijanden, oei.',jump:'Springers, pas op!',none:'Lekker vredig.'};
-const NQ=PICKS.length+2;
+const FB={platform:'Springen maar!',puzzle:'Hersens aan!',cards:'Schudden maar!',maze:'Niet verdwalen!',sport:'Scoren maar!',surprise:'Spannend, een verrassing!',pve:'Teamwork, top!',pvp:'Een echte strijd dus!',race:'Racen maar!',collect:'Grijpen maar!',defeat:'Tijd om te vechten!',sunny:'Zonnetje erbij!',dark:'Spannend!',dream:'Magisch!',wild:'Durven jullie wel!',walk:'Lopers, check.',fly:'Vliegende vijanden, oei.',jump:'Springers, pas op!',none:'Lekker vredig.'};
+// Volgorde van de vragen (versie 2): interesses, poppetje, soort spel, samen/tegen, eigen idee, sfeer, moeilijkheid
+const FLOW=['interests','avatar','genre','mode','ideas','look','diff'],NQ=FLOW.length;
+const IDEA_SAMPLES=['de vloer is lava','iedereen is heel klein','het regent snoep','je kunt elkaar duwen','elke 20 seconden draait alles om','er is een geheime schat'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>7)>>>0)%1e6)/1e6);
@@ -315,24 +498,27 @@ function mkQ(i,say){const P=PICKS[i],A=S.mix.A,B=S.mix.B,m=S.mix;
 function buildQ0(){S.qs=[{kind:'text',max:3,ask:'Wat vinden jullie allemaal leuk?',say:'Hoi allemaal! Ik ben jullie AI-gids. We maken een spel over jullie. Typ op je telefoon wat je leuk vindt: een film, serie, game, sport, eten, alles mag. Bijvoorbeeld "Lord of the Rings".'}]}
 function tally(q,qi){const c={};(q.opts||[]).forEach(o=>c[o.v]=0);S.players.forEach(p=>{const v=p.ans[qi];if(v!=null&&v in c)c[v]++});return c}
 function winner(q,qi){const c=tally(q,qi);return Object.keys(c).sort((a,b)=>c[b]-c[a]||Math.random()-.5)[0]}
-function nextQ(){
+function makeQ(name,say){
+  if(name==='avatar')return {kind:'avatar',ask:'Hoe ziet jouw poppetje eruit?',say:say+' Nu het leukste deel: bedenk je eigen poppetje! Beschrijf op je telefoon hoe het eruitziet, bijvoorbeeld "een groene draak met een kroon". Daar speel je straks mee.'};
+  if(name==='ideas')return {kind:'text',key:'ideas',max:1,ask:'Wat moet er zeker in jullie spel?',hint:'Typ één idee: een gekke regel, een voorwerp of een twist. Overslaan mag ook.',ph:'Bijv. de vloer is lava',say:say+' Nu mogen jullie zelf iets verzinnen. Wat moet er zeker in het spel? Een gekke regel, een voorwerp of een twist. De AI verwerkt alle ideeën.'};
+  return mkQ(PICKS.findIndex(P=>P.key===name),say)}
+function nextQ(){const q=S.qs[S.qi];let say='Goed!';
   if(S.qi===0){const words=S.players.flatMap(p=>p.ans[0]||[]);const m=matchThemes(words);
-    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom};
-    S.qs.push({kind:'avatar',ask:'Hoe ziet jouw poppetje eruit?',say:reaction(m)+' Nu het leukste deel: bedenk je eigen poppetje! Beschrijf op je telefoon hoe het eruitziet, bijvoorbeeld "een groene draak met een kroon". Daar speel je straks mee.'})}
-  else if(S.qs[S.qi].kind==='avatar')S.qs.push(mkQ(0,'Wat een creaties! Nu een paar keuzes over het spel zelf. Bij elke keuze wint de meerderheid, dus overleg even met elkaar.'))
-  else{const q=S.qs[S.qi],v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;
-    if(S.qi===NQ-1)return generate();
-    S.qs.push(mkQ(S.qi-1,FB[v]||'Goed!'))}
-  S.qi++;startTimer();sync();
+    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom,ideas:[]};say=reaction(m)}
+  else if(q.kind==='avatar')say='Wat een creaties! Nu een paar keuzes over het spel zelf. Bij elke keuze wint de meerderheid, dus overleg even met elkaar.';
+  else if(q.key==='ideas'){S.mix.ideas=S.players.flatMap(p=>p.ans[S.qi]||[]);say=S.mix.ideas.length?(S.mix.ideas.length===1?'Top, dat idee gaat erin!':'Top, die ideeën gaan erin!'):'Geen ideeën? Dan verzint de AI zelf iets.'}
+  else{const v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;say=FB[v]||'Goed!'}
+  if(S.qi===NQ-1)return generate();
+  S.qs.push(makeQ(FLOW[S.qi+1],say));S.qi++;startTimer();sync();
 }
 function act(pid,a){
   if(isCtl){send({type:'act',pid,a});return}
   const p=S.players.find(p=>p.id===pid);if(!p)return;
-  if(a.k==='in'){input[pid]={l:a.l,r:a.r,j:a.j};return}
+  if(a.k==='in'){input[pid]={l:!!a.l,r:!!a.r,j:!!a.j,u:!!a.u,d:!!a.d,a:!!a.a,b:!!a.b};return}
   const q=S.qs[S.qi];if(S.step!=='q'||!q)return;
-  if(q.kind==='text'){const cur=p.ans[0]||[];
-    if(a.k==='add'){const v=String(a.v).trim().slice(0,40);if(v&&cur.length<q.max&&!cur.includes(v))p.ans[0]=cur.concat(v)}
-    if(a.k==='del')p.ans[0]=cur.filter((_,i)=>i!==+a.v)}
+  if(q.kind==='text'){const cur=p.ans[S.qi]||[];
+    if(a.k==='add'){const v=String(a.v).trim().slice(0,60);if(v&&cur.length<q.max&&!cur.includes(v))p.ans[S.qi]=cur.concat(v)}
+    if(a.k==='del')p.ans[S.qi]=cur.filter((_,i)=>i!==+a.v)}
   else if(q.kind==='avatar'){if(a.k==='add'){const v=String(a.v).trim().slice(0,80);if(v){p.ans[S.qi]=v;p.color=localLook(v,p.base,'').body}}}
   else if(a.k==='x')p.ans[S.qi]=a.v;
   sync();
@@ -343,8 +529,8 @@ function addPlayer(name,id,remote){if(S.players.length>=MAXP||S.step!=='lobby'||
 // Kleur van je account = kleur van je poppetje (op elk scherm hetzelfde)
 function applyLooks(){S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));S.players.forEach((p,i)=>{if(G.spec.characters[i])p.color=G.spec.characters[i].body})}
 function autofill(quiet){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
-  if(q.kind==='text'&&quiet&&S.players.some(answered))return; // bij de tijdslimiet: alleen invullen als niemand iets typte
-  S.players.forEach((p,i)=>{if(answered(p))return;const v=q.kind==='text'?[pool[i%pool.length]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v;
+  if(q.kind==='text'&&quiet&&(q.key==='ideas'||S.players.some(answered)))return; // bij de tijdslimiet: interesses alleen invullen als niemand iets typte; ideeën zijn vrijwillig
+  S.players.forEach((p,i)=>{if(answered(p))return;const v=q.kind==='text'?[(q.key==='ideas'?IDEA_SAMPLES:pool)[(i+(Math.random()*9|0))%(q.key==='ideas'?IDEA_SAMPLES.length:pool.length)]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v;
     p.ans[S.qi]=v;if(q.kind==='avatar')p.color=localLook(v,p.base,'').body});if(!quiet)sync()}
 // --- Timer per vraag: 30 s (typen 45 s); heeft de meerderheid gekozen, dan nog maximaal 10 s; daarna kiest de AI willekeurig voor wie nog niet koos ---
 function startTimer(){const q=S.qs[S.qi];S.qlen=QTIME[q.kind]*1000;S.deadline=Date.now()+S.qlen;S.majAt=0;S.allAt=0}
@@ -372,7 +558,7 @@ function renderStage(){
     st.innerHTML=`<div class="lobby"><div>
       <h1>Maak samen een spel over <span>jullie</span></h1>
       <p class="aud">Voor vriendengroepen en klassen: 2 tot ${MAXP} spelers maken samen één spel.</p>
-      <p>Iedereen doet mee met z'n telefoon. Vertel de AI-gids wat jullie leuk vinden, kies samen wat voor spel het wordt, en de AI bouwt een 2D-platformspel dat je meteen samen speelt. Bij elke keuze wint de meerderheid, dus overleg even: zo wordt het één spel waar iedereen zich in herkent.</p>
+      <p>Iedereen doet mee met z'n telefoon. Vertel de AI-gids wat jullie leuk vinden, kies samen wat voor spel het wordt (platform, race, puzzel, kaartspel, doolhof, balspel of een verrassing) en verzin je eigen regels. De AI programmeert er een compleet nieuw 2D-spel van dat je meteen samen speelt. Bij elke keuze wint de meerderheid, dus overleg even: zo wordt het één spel waar iedereen zich in herkent.</p>
       <ul class="plist">${S.players.map(p=>`<li><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('')||'<li>Nog niemand in de lobby</li>'}</ul>
       <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=MAXP?'disabled':''}>Speler toevoegen</button></form>
       ${PEND?`<div class="pend">${swatch(PEND)}<div><b>Opgeslagen spel: ${esc(PEND.spec?.title||'')}</b><small>Code ${esc(PEND.code)} · laat iedereen meedoen en start. Jullie slaan de vragen over.</small></div><button class="sec" id="unpend" aria-label="Opgeslagen spel sluiten">✕</button></div>`:''}
@@ -387,8 +573,8 @@ function renderStage(){
     renderGallery();
   } else if(S.step==='q'){
     const q=S.qs[S.qi],all=S.players.every(answered);let body;
-    if(q.kind==='text'){const items=S.players.flatMap(p=>(p.ans[0]||[]).map(w=>({w,p})));
-      body=`<div class="cloud">${items.map(({w,p})=>{const k=themeOf(w);return `<span class="word" style="border-color:${p.color}">${esc(w)}<small>${k?'herkend: '+THEMES[k].label.toLowerCase():'nieuw voor de AI'}</small></span>`}).join('')||'<p class="note">Nog niks getypt. Gebruik de telefoons hiernaast.</p>'}</div>`}
+    if(q.kind==='text'){const items=S.players.flatMap(p=>(p.ans[S.qi]||[]).map(w=>({w,p})));
+      body=`<div class="cloud">${items.map(({w,p})=>{const k=q.key==='ideas'?null:themeOf(w);return `<span class="word" style="border-color:${p.color}">${esc(w)}<small>${q.key==='ideas'?'idee van '+esc(p.name):k?'herkend: '+THEMES[k].label.toLowerCase():'nieuw voor de AI'}</small></span>`}).join('')||`<p class="note">${q.key==='ideas'?'Nog geen ideeën. Typ er een op je telefoon, of sla deze vraag over.':'Nog niks getypt. Gebruik de telefoons hiernaast.'}</p>`}</div>`}
     else if(q.kind==='avatar'){body=`<div class="cards sm">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
     else{const c=tally(q,S.qi),top=Math.max(...Object.values(c));
       body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
@@ -401,12 +587,15 @@ function renderStage(){
       <button class="sec" id="auto">${q.kind!=='vote'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===NQ-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
     $('auto').onclick=()=>autofill();$('next').onclick=()=>{S.deadline=0;nextQ()};$('more').onclick=()=>{S.deadline+=15000;S.qlen=Math.max(S.qlen,S.deadline-Date.now());showTime()};
   } else if(S.step==='gen'){
-    const A=S.mix.A,B=S.mix.B,o=k=>PICKS.find(P=>P.key===k).opts.find(x=>x.v===String(S.mix[k])).t;
-    const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,
-      NET.ai?'Claude ontwerpt de wereld, het verhaal en de kleuren':'Reservegenerator kiest een wereld (geen AI actief)',
-      NET.ai?'Claude kiest zones, gevaren, power-ups en natuurkunde':'Zones en gevaren willekeurig kiezen',`Level bouwen op niveau ${DIFF[S.mix.diff].toLowerCase()}`];
-    st.innerHTML=`<div class="gen"><div><div class="spin" style="margin:auto"></div><h2 style="font-size:36px;margin-top:20px">De AI bouwt jullie spel</h2><ol id="genl">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div></div>`;
+    const c=choiceLabels();
+    const lines=[`Interesses: ${S.mix.words.join(', ')||'(geen)'}`,`Soort spel: ${c.soort_spel}, ${(c.modus||'').toLowerCase()}`,
+      S.mix.ideas?.length?`Jullie ideeën: ${S.mix.ideas.join(', ')}`:'Geen eigen ideeën: de AI verzint een twist',
+      NET.ai?'Claude programmeert een compleet nieuw spel (JavaScript)':'Geen AI actief: er wordt een voorbeeldspel klaargezet',
+      'Een testspeler probeert het spel uit en zoekt fouten'];
+    st.innerHTML=`<div class="gen"><div><div class="spin" style="margin:auto"></div><h2 style="font-size:36px;margin-top:20px">De AI bouwt jullie spel</h2><ol id="genl">${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol><p class="note" id="genstatus" aria-live="polite">${esc(GENSTATUS)}</p></div></div>`;
     [...$('genl').children].forEach((li,i)=>setTimeout(()=>li.classList.add('on'),350*i+200));
+  } else if(S.step==='play'&&G?.kind==='code'){
+    if($('sbhost'))return updCodeHud();renderCodePlay(st);
   } else if(S.step==='play'){
     if($('cv'))return updHud();
     const fromAI=G.source.startsWith('Claude')||!!G.loaded;
@@ -425,7 +614,7 @@ function renderStage(){
       <details><summary>Speldescriptie (JSON)</summary><pre id="json"></pre></details>
       <p class="note" style="margin:0">${NET.ai?'Knoppen werken direct. Een getypte wens gaat naar Claude, die het spel aanpast.':'Wensen worden met trefwoorden verwerkt. Met een API-sleutel op de server doet Claude dit.'}</p></div></div>`;
     $('again').onclick=()=>resetRun();st.querySelectorAll('.save').forEach(b=>b.onclick=saveGame);$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
-    $('restart').onclick=()=>{S.step='lobby';S.looks=null;S.players.forEach(p=>{p.ans={};p.color=p.base});G=null;history.replaceState(null,'',location.pathname);sync()};
+    $('restart').onclick=()=>{S.step='lobby';S.looks=null;S.ctl=null;S.players.forEach(p=>{p.ans={};p.color=p.base});G=null;history.replaceState(null,'',location.pathname);sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
     $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){$('wi').value='';typedWish(v)}};
     const sp=G.spec;if(G.loaded)say(`Opgeslagen spel ${G.loaded} geladen. Iedereen speelt met een poppetje uit dat spel.`);if(sp.intro)say(sp.intro);
@@ -436,6 +625,54 @@ function renderStage(){
     updHud();showJson();
   }
 }
+let SBF=null;
+function renderCodePlay(st){const sp=G.spec,ai=G.source.startsWith('Claude');
+  st.innerHTML=`<div class="play"><div>
+    <div class="hud"><h2 id="gtitle">${esc(sp.title)}</h2></div>
+    <p class="src ${ai||G.loaded?'ai':'fb'}" id="src">${G.loaded?`Opgeslagen spel ${esc(G.loaded)} · ${esc(G.source)}`:ai?`Geprogrammeerd door ${esc(G.source)}${G.repairs?` · na ${G.repairs} reparatie${G.repairs>1?'s':''} door de testspeler`:''}`:`Reserve: voorbeeldspel${G.reason?' ('+esc(G.reason)+')':''}`}</p>
+    <div class="fig" id="sbhost"><div class="over" id="over"><div><h2 id="oh">Klaar!</h2><p id="otxt"></p><div class="row" style="justify-content:center"><button class="pri" id="again">Nog een keer</button><button class="sec save">Spel opslaan</button></div></div></div></div>
+    <p class="keys" id="keys"></p>
+    <div class="how"><h3>Zo speel je</h3><p>${esc(sp.how_to_play||'')}</p></div>
+    </div><div class="wish"><h3>Pas aan met de AI</h3>
+    <div class="chips">${['Makkelijker','Moeilijker','Sneller','Meer chaos','Langer spelen'].map(t=>`<button class="chip" data-cwish="${t}">${t}</button>`).join('')}</div>
+    <form id="wf"><input id="wi" placeholder="${NET.ai?'Bijv. voeg een bonusronde toe':'Alleen met AI op de server'}" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
+    <div class="log" id="log"></div>
+    <div class="saved" id="saved">${G.code?savedHTML(G.code):'<button class="pri save">Spel opslaan</button><small>Je krijgt een spelcode en een deellink, zodat jullie of anderen dit spel later nog eens kunnen spelen.</small>'}</div>
+    <button class="sec" id="restart">Opnieuw beginnen</button>
+    <details><summary>Spelcode die de AI schreef</summary><pre id="json"></pre></details>
+    <p class="note" style="margin:0">${NET.ai?'Een wens gaat naar Claude. Die past de code aan, de testspeler controleert het, en daarna start het nieuwe spel.':'Zonder AI op de server kan de spelcode niet aangepast worden.'}</p></div></div>`;
+  $('again').onclick=()=>startCodeGame();st.querySelectorAll('.save').forEach(b=>b.onclick=saveGame);
+  $('restart').onclick=()=>{dropSandbox(SBF);SBF=null;S.step='lobby';S.looks=null;S.ctl=null;S.players.forEach(p=>{p.ans={};p.color=p.base});G=null;history.replaceState(null,'',location.pathname);sync()};
+  st.querySelectorAll('[data-cwish]').forEach(b=>b.onclick=()=>codeWish(b.dataset.cwish));
+  $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){$('wi').value='';codeWish(v)}};
+  if(G.loaded)say(`Opgeslagen spel ${G.loaded} geladen. Iedereen speelt met een poppetje uit dat spel.`);
+  if(sp.intro)say(sp.intro);
+  if(G.example)say('Claude kon geen nieuw spel maken'+(G.reason?` (${G.reason})`:'')+'. Daarom spelen jullie een voorbeeldspel in jullie thema.');
+  if(G.tries?.length>1)say('De testspeler vond eerst deze fouten: '+G.tries.filter(t=>t!=='werkt').join(' · '));
+  const named=sp.characters.filter(c=>c.name);if(named.length)say('Poppetjes: '+named.map(c=>`${c.player_name} speelt als ${c.name}`).join(', ')+'.');
+  startCodeGame();updCodeHud();showJson()}
+function startCodeGame(){const host=$('sbhost');if(!host)return;dropSandbox(SBF);$('over')?.classList.remove('on');
+  SBF=makeSandbox(G.spec.code,gameInfo(G.spec,false),host);setTimeout(()=>SBF?.focus?.(),300);
+  SBF._onmsg=m=>{if(m.type==='key'){const k=String(m.key);keys[k.length===1?k.toLowerCase():k]=m.down?1:0}
+    else if(m.type==='end'){const sc=Array.isArray(m.scores)?m.scores:[];$('oh').textContent=String(m.message||'Einde!').slice(0,160);
+      $('otxt').textContent=S.players.map((p,i)=>`${p.name}: ${+sc[i]||0}`).join(' · ');$('over').classList.add('on')}
+    else if(m.type==='error'){const el=say(`Het spel liep vast: ${String(m.error).slice(0,300)}`);
+      if(el&&SERVER&&NET.ai){const b=document.createElement('button');b.className='chip';b.textContent='Laat de AI het repareren';b.style.marginTop='6px';b.onclick=()=>{b.remove();codeWish('',String(m.error))};el.append(document.createElement('br'),b)}}}}
+function updCodeHud(){const k=$('keys');if(k)k.textContent='Toetsenbord: '+S.players.slice(0,KEYS2.length).map((p,i)=>`${p.name}: ${KEYTXT2[i]}`).join(' · ')+(S.players.length>KEYS2.length?'. De andere spelers gebruiken hun telefoon.':'. Klik eerst op het spel. Of gebruik de telefoons.')}
+let WISHING=0;
+async function codeWish(v,problem){if(WISHING)return;
+  if(!(SERVER&&NET.ai))return say('Zonder AI op de server kan ik de spelcode niet aanpassen.',v||null);
+  WISHING=1;const el=say('Claude past de code aan… dit kan een minuut duren.',v||'Repareer de fout');
+  const out=await buildCode(()=>post('/api/fix-code',{spec:G.spec,wish:v||'',problem:problem||''},300000),t=>{if(el)el.textContent=t});
+  WISHING=0;post('/api/code-result',{ok:!!out.ok,repairs:out.repairs||0,error:out.ok?'':String(out.reason||'').slice(0,300),kind:'wens'},5000);
+  if(out.ok){G.spec=out.spec;G.source=`Claude (${out.source||'AI'})`;G.code=null;applyLooks();S.ctl=G.spec.controls;sync();startCodeGame();showJson();$('gtitle').textContent=G.spec.title;
+    const sv=$('saved');if(sv)sv.innerHTML='<button class="pri save">Spel opslaan</button><small>Dit is een nieuwe versie. Sla hem op voor een nieuwe spelcode.</small>';sv?.querySelector('.save')?.addEventListener('click',saveGame);
+    if(el)el.textContent='Aangepast! Het nieuwe spel is gestart.'+(out.repairs?` (De testspeler liet Claude ${out.repairs}× een fout repareren.)`:'')}
+  else if(el)el.textContent=`Dat lukte niet: ${out.reason}. Het oude spel blijft staan.`}
+// toetsenbord en telefoons doorgeven aan het spel in de zandbak
+setInterval(()=>{if(!SBF||!G||G.kind!=='code'||S.step!=='play')return;
+  SBF.contentWindow?.postMessage({type:'input',inputs:S.players.map((p,i)=>{const k=KEYS2[i]||[],inp=input[p.id]||{};
+    return {left:!!(keys[k[0]]||inp.l),right:!!(keys[k[1]]||inp.r),up:!!(keys[k[2]]||inp.u),down:!!(keys[k[3]]||inp.d),a:!!(keys[k[4]]||inp.a||inp.j),b:!!(keys[k[5]]||inp.b)}})},'*')},33);
 function goalText(){const c=S.cfg,pvp=c.mode==='pvp',gt=goalType(),sp=G.spec;
   return gt==='collect'?`Pak in ${sp.goal.time_limit_seconds} seconden zoveel mogelijk ${sp.collectible.plural}. ${pvp?'Wie de meeste punten heeft, wint.':'Alle punten tellen voor het team.'}`
    :gt==='defeat'?`Versla alle ${sp.enemy.name} door erop te springen. ${pvp?'Wie de meeste verslaat, wint.':'Doe het samen.'}`
@@ -445,17 +682,23 @@ function phoneHTML(p){
   if(S.step==='lobby')body=`<p>Je zit in kamer ${S.room}. Wacht tot iedereen er is.</p>`;
   else if(S.step==='q'&&q){const v=p.ans[S.qi];
     if(q.kind==='text'){const list=v||[];
-      body=`<p>${esc(q.ask)} Typ maximaal ${q.max} dingen.</p>
+      body=`<p>${esc(q.ask)} ${esc(q.hint||'Typ maximaal '+q.max+' dingen.')}</p>
       <div class="chips">${list.map((w,i)=>`<button class="chip on" data-pid="${p.id}" data-del="${i}" aria-label="Verwijder ${esc(w)}">${esc(w)} ✕</button>`).join('')}</div>
-      ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="40" placeholder="Bijv. Lord of the Rings" aria-label="Interesse"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
+      ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="60" placeholder="${esc(q.ph||'Bijv. Lord of the Rings')}" aria-label="${q.key==='ideas'?'Idee':'Interesse'}"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
     else if(q.kind==='avatar')body=`<p>${esc(q.ask)} Beschrijf het in een paar woorden.</p><canvas class="av" data-pid="${p.id}" width="120" height="120" style="align-self:center"></canvas>${v?`<p>"${esc(v)}"</p>`:''}<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="80" placeholder="Bijv. een groene draak met een kroon" aria-label="Omschrijving van je poppetje"><button class="pri">${v?'Wijzig':'Klaar'}</button></form>`;
     else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
     body=`<div class="ptime"><span class="tbar"><i></i></span><b><span class="tsec"></span> s</b></div>`+body;
     if(answered(p)&&q.kind==='vote')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
   else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
-  else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. ${KEYTXT[S.players.indexOf(p)]?' Toetsen: '+KEYTXT[S.players.indexOf(p)]:''}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
+  else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. ${(S.ctl?KEYTXT2:KEYTXT)[S.players.indexOf(p)]?' Toetsen: '+(S.ctl?KEYTXT2:KEYTXT)[S.players.indexOf(p)]:''}</p>${padHTML(p)}`;
   return `<div class="phone ${S.step==='lobby'?'mini':''}"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
 }
+function padHTML(p){const c=S.ctl;
+  if(!c)return `<div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
+  const d=c.dpad==='all'?`<div class="dpad"><span></span><button data-c="u" aria-label="Omhoog">▲</button><span></span><button data-c="l" aria-label="Links">◀</button><span></span><button data-c="r" aria-label="Rechts">▶</button><span></span><button data-c="d" aria-label="Omlaag">▼</button><span></span></div>`
+    :c.dpad==='leftright'?`<div class="dpad lr"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button></div>`:'';
+  const ab=[c.a?`<button class="jmp" data-c="a">${esc(c.a)}</button>`:'',c.b?`<button class="bbtn" data-c="b">${esc(c.b)}</button>`:''].join('');
+  return `<div class="pad v2" data-pid="${p.id}">${d}${ab?`<div class="ab">${ab}</div>`:''}</div>`}
 function renderPhones(){
   const box=$('phones');
   // bewaar half getypte tekst en focus bij opnieuw tekenen
@@ -476,10 +719,108 @@ phones.addEventListener('click',e=>{const b=e.target.closest('[data-pid][data-v]
   const d=e.target.closest('[data-pid][data-del]');if(d)act(d.dataset.pid,{k:'del',v:d.dataset.del})});
 phones.addEventListener('submit',e=>{const f=e.target.closest('form.tf');if(!f)return;e.preventDefault();const i=f.querySelector('input'),v=i.value.trim();if(v){i.value='';act(f.dataset.pid,{k:'add',v})}});
 const held={};
-function padSet(b,on){const pad=b.closest('.pad');if(!pad)return;const pid=pad.dataset.pid;held[pid]=held[pid]||{};held[pid][b.dataset.c]=on;b.classList.toggle('held',on);act(pid,{k:'in',l:!!held[pid].l,r:!!held[pid].r,j:!!held[pid].j})}
+function padSet(b,on){const pad=b.closest('.pad');if(!pad)return;const pid=pad.dataset.pid,h=held[pid]=held[pid]||{};h[b.dataset.c]=on;b.classList.toggle('held',on);
+  act(pid,{k:'in',l:!!h.l,r:!!h.r,j:!!(h.j||h.a),u:!!h.u,d:!!h.d,a:!!(h.a||h.j),b:!!h.b})}
 phones.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad [data-c]');if(b){e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}padSet(b,true)}});
 ['pointerup','pointercancel'].forEach(t=>phones.addEventListener(t,e=>{const b=e.target.closest('.pad [data-c]');if(b)padSet(b,false)}));
 phones.addEventListener('contextmenu',e=>{if(e.target.closest('.pad'))e.preventDefault()});
+
+// --- Versie 2: spellen die Claude zelf programmeert. Ze draaien in een afgesloten zandbak (sandbox-iframe zonder
+// toegang tot deze pagina, cookies of internet) en praten alleen via postMessage met deze pagina. ---
+function harnessMain(INFO,OFF,drawChar){
+  const cv=document.getElementById('c'),ctx=cv.getContext('2d'),W=960,H=540;
+  const post=m=>{try{parent.postMessage(Object.assign({aigb:1},m),'*')}catch(e){}};
+  let dead=false,ended=null,frame=0,lg=0;
+  window.__lg=()=>{if(++lg>2e6)throw new Error('Een lus stopt nooit (oneindige lus)')};
+  const lineOf=e=>{const l=[...String(e&&e.stack||'').matchAll(/srcdoc:(\d+):\d+/g)].map(m=>+m[1]).find(n=>n>OFF);return l?' (regel '+(l-OFF)+')':''};
+  const fail=msg=>{if(dead)return;dead=true;post({type:'error',error:String(msg).slice(0,400)})};
+  window.onerror=(msg,src,line)=>{fail(msg+(line?' (regel '+Math.max(1,line-OFF)+')':''));return true};
+  window.addEventListener('unhandledrejection',e=>fail('Promise-fout: '+(e.reason&&e.reason.message||e.reason)));
+  let seed=(INFO.seed>>>0)||1;const rand=()=>{seed=(seed+0x6d2b79f5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const NONE={left:false,right:false,up:false,down:false,a:false,b:false},KS=Object.keys(NONE);
+  let cur=INFO.players.map(()=>({...NONE})),prev=cur.map(o=>({...o})),press=cur.map(o=>({...o}));
+  const SIZE=INFO.size;
+  const g={W,H,mode:INFO.mode,theme:INFO.theme,colors:INFO.colors,time:0,
+    players:INFO.players.map((p,i)=>({index:i,name:p.name,color:p.color,accent:p.accent,character:p.character,score:0})),
+    rand,randInt:(a,b)=>a+Math.floor(rand()*(b-a+1)),
+    input:i=>cur[i]||NONE,pressed:i=>press[i]||NONE,
+    drawPlayer:(c,i,x,y,s,f)=>{const L=INFO.looks[i];if(!L)return;const [w,h]=SIZE[L.shape]||SIZE.blob,k=(s||40)/44;c.save();c.translate(x,y);c.scale(k,k);drawChar(c,L,(44-w)/2,44-h,w,h,f||1,g.time);c.restore()},
+    text:(c,t,x,y,o={})=>{c.save();c.font=(o.bold===false?'600 ':'800 ')+(o.size||20)+'px Nunito,system-ui,sans-serif';c.fillStyle=o.color||'#fff';c.textAlign=o.align||'left';c.textBaseline=o.baseline||'alphabetic';c.fillText(String(t),x,y);c.restore()},
+    end:(r={})=>{if(ended)return;ended={winner:Number.isInteger(r.winner)?r.winner:null,message:String(r.message||'Einde!').slice(0,160)};post({type:'end',winner:ended.winner,message:ended.message,scores:g.players.map(p=>+p.score||0)})}};
+  function frameStep(dt){for(let i=0;i<cur.length;i++){const c=cur[i],p=prev[i],o={};KS.forEach(k=>o[k]=!!c[k]&&!p[k]);press[i]=o}
+    lg=0;g.time+=dt;update(g,dt);lg=0;if(!ended)draw(g,ctx);prev=cur.map(o=>({...o}));frame++}
+  if(!INFO.test){
+    window.addEventListener('message',e=>{if(e.source!==parent)return;const m=e.data;if(m&&m.type==='input'&&Array.isArray(m.inputs))cur=INFO.players.map((_,i)=>{const o=m.inputs[i]||{},r={};KS.forEach(k=>r[k]=!!o[k]);return r})});
+    ['keydown','keyup'].forEach(t=>window.addEventListener(t,e=>{post({type:'key',key:String(e.key).slice(0,12),down:t==='keydown'});if(e.key.startsWith('Arrow')||e.key===' ')e.preventDefault()}))}
+  function runTest(){const t0=performance.now();let n=0;
+    const bot=()=>{cur=cur.map(()=>({left:rand()<.4,right:rand()<.5,up:rand()<.4,down:rand()<.35,a:rand()<.35,b:rand()<.25}))};
+    const chunk=()=>{try{for(let k=0;k<30&&n<300&&!ended;k++,n++){if(n%12===0)bot();frameStep(1/60)}}catch(e){return fail('Fout tijdens het testen: '+e.message+lineOf(e))}
+      if(dead)return;if(n<300&&!ended&&performance.now()-t0<6000)return setTimeout(chunk,0);
+      const d=ctx.getImageData(0,0,W,H).data,cols=new Set();for(let i=0;i<d.length;i+=4*331)cols.add(d[i]<<16|d[i+1]<<8|d[i+2]);
+      const early=!!ended&&n<60;
+      post({type:'test',ok:cols.size>2&&!early,frames:n,error:cols.size<=2?'Het scherm blijft leeg: draw() tekent niets zichtbaars':early?'Het spel was na minder dan 1 seconde al afgelopen':''})};
+    chunk()}
+  window.__aigbStart=()=>{if(dead)return;
+    if(typeof init!=='function'||typeof update!=='function'||typeof draw!=='function')return fail('De functies init, update en draw ontbreken');
+    try{lg=0;init(g);lg=0;draw(g,ctx)}catch(e){return fail('Fout bij het starten: '+e.message+lineOf(e))}
+    if(INFO.test)return runTest();
+    post({type:'ready'});let last=performance.now();
+    const loop=now=>{if(dead)return;const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+      try{if(!ended)frameStep(dt)}catch(e){return fail(e.message+lineOf(e))}requestAnimationFrame(loop)};
+    requestAnimationFrame(loop)}}
+function harnessHTML(code,info){
+  const head=`<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;display:block}</style></head><body><canvas id="c" width="960" height="540"></canvas><script>`;
+  const safe=s=>String(s).replace(/<\/(script)/gi,'<\\/$1');
+  const pre=head+safe('('+harnessMain+')('+JSON.stringify(info)+',__OFF__,'+drawChar+')')+'<\/script>\n<script>\n"use strict";\n';
+  const off=pre.split('\n').length-1;
+  return pre.replace('__OFF__',off)+safe(code)+'\n<\/script><script>window.__aigbStart&&window.__aigbStart()<\/script></body></html>'}
+function gameInfo(spec,test){const m=S.mix||{},A=m.A||THEMES.fantasy,B=m.B||A;
+  const looks=S.players.map((p,i)=>spec.characters?.[i]||localLook(p.ans?.[1],p.base||p.color,''));
+  return {test:!!test,seed:S.cfg?.seed||1,mode:S.cfg?.mode||'pve',size:SIZE,looks,colors:spec.colors,
+    players:S.players.map((p,i)=>({name:p.name,color:looks[i].body,accent:looks[i].accent,character:looks[i].name||''})),
+    theme:{interests:m.words||[],ideas:m.ideas||[],genre:m.genre||'',world:A.world,label:A.label,item:B.item,items:B.items,enemy:A.enemy,mood:m.look||'',difficulty:+m.diff||0}}}
+const SBS=new Set();
+addEventListener('message',e=>{for(const f of SBS)if(f.contentWindow===e.source&&e.data&&e.data.aigb){f._onmsg?.(e.data);return}});
+function makeSandbox(code,info,host){const f=document.createElement('iframe');f.className='sb';f.setAttribute('sandbox','allow-scripts');f.title='Spel';f.srcdoc=harnessHTML(code,info);SBS.add(f);host.append(f);return f}
+function dropSandbox(f){if(!f)return;SBS.delete(f);f.remove()}
+// Testspeler: draait het spel 5 seconden onzichtbaar met willekeurige knoppen en meldt fouten
+function testCode(spec){return new Promise(res=>{const box=document.createElement('div');box.style.cssText='position:fixed;left:-3000px;top:0;width:480px;height:270px';document.body.append(box);
+  const f=makeSandbox(spec.code,gameInfo(spec,true),box);let t;const done=r=>{clearTimeout(t);dropSandbox(f);box.remove();res(r)};
+  t=setTimeout(()=>done({ok:false,error:'Het spel reageert niet binnen 10 seconden (misschien een oneindige lus)'}),10000);
+  f._onmsg=m=>{if(m.type==='error')done({ok:false,error:String(m.error)});else if(m.type==='test')done({ok:!!m.ok,error:String(m.error||'')})}})}
+const CTL_DPAD=['leftright','all','none'];
+function normCode(r,prev){r=r&&typeof r==='object'?r:{};const t=(v,d,n=80)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):d,hx=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:d;
+  const bg=hx(r.colors?.background,prev?.colors?.background||'#1b2c4d'),ac=hx(r.colors?.accent,prev?.colors?.accent||'#ffd23f'),c=r.controls||{};
+  const base=S.players.map((p,i)=>({player_name:p.name,...(prev?.characters?.[i]||localLook(p.ans?.[1],p.base||p.color,''))}));
+  const list=Array.isArray(r.characters)?r.characters:[];
+  return {kind:'code',title:t(r.title,prev?.title||'Ons spel',70),intro:t(r.intro,prev?.intro||'',300),how_to_play:t(r.how_to_play,prev?.how_to_play||'',400),
+    controls:{dpad:CTL_DPAD.includes(c.dpad)?c.dpad:prev?.controls?.dpad||'all',a:t(c.a,'',14),b:t(c.b,'',14)},
+    colors:{background:bg,accent:ac,sky_top:bg,sky_bottom:ac,ground:ac},
+    characters:base.map((bc,i)=>{const a=list.find(x=>x?.player_name===bc.player_name)||list[i]||{};
+      return {player_name:bc.player_name,name:t(a.character_name??a.name,bc.name,24),body:hx(a.body_color??a.body,bc.body),accent:hx(a.accent_color??a.accent,bc.accent),
+        shape:LOOK.shape.includes(a.shape)?a.shape:bc.shape,hat:LOOK.hat.includes(a.hat)?a.hat:bc.hat,eyes:LOOK.eyes.includes(a.eyes)?a.eyes:bc.eyes,extra:LOOK.extra.includes(a.extra)?a.extra:bc.extra}}),
+    code:String(r.code||'').slice(0,90000)}}
+// Claude schrijft, de testspeler controleert, en bij een fout krijgt Claude de foutmelding terug (maximaal 2 reparaties)
+async function buildCode(req,status){const tries=[];
+  const res=await req();if(!res.ok)return {ok:false,reason:res.reason,tries};
+  let spec=normCode(res.spec),source=res.source;
+  for(let attempt=0;;attempt++){status(attempt?`Het gerepareerde spel testen (poging ${attempt+1})`:'Een testspeler probeert het spel uit…');
+    const tr=await testCode(spec);tries.push(tr.ok?'werkt':tr.error);
+    if(tr.ok)return {ok:true,spec,source,repairs:attempt,tries};
+    if(attempt>=2)return {ok:false,reason:'het spel werkte na 2 reparaties nog niet ('+tr.error+')',tries};
+    status(`Fout gevonden: ${tr.error}. Claude repareert het spel (reparatie ${attempt+1} van 2)…`);
+    const f=await post('/api/fix-code',{spec,problem:tr.error},300000);if(!f.ok)return {ok:false,reason:f.reason,tries};
+    spec=normCode(f.spec,spec);source=f.source||source}}
+function exampleCode(id){return (document.getElementById('ex-'+id)?.textContent||'').trim()}
+// Reserve als Claude er niet is of het niet lukt: een platformspel (versie 1) of een voorbeeldspel in jullie thema
+function fallbackGame(reason,tries){const m=S.mix,A=m.A,B=m.B,genre=m.genre==='surprise'?['platform','cards','maze'][Math.random()*3|0]:m.genre;
+  if(genre==='platform')return {spec:localSpec(),source:'trefwoorden',reason,tries};
+  const cards=genre==='cards'||genre==='puzzle';
+  const spec=normCode({title:cards?`Hoger of lager in ${A.world}`:`${cap(B.items)}jacht in ${A.world}`,
+    intro:cards?'Een snel kaartspel waarin iedereen tegelijk gokt.':`Ren rond, pak ${B.items} en ontwijk de ${A.enemy}.`,
+    how_to_play:cards?'Er ligt een kaart open. Druk omhoog als je denkt dat de volgende hoger is, omlaag als je denkt dat hij lager is.':`Beweeg met de pijlen. Pak zoveel mogelijk ${B.items}. Raak je de ${A.enemy}, dan verlies je punten.`,
+    controls:{dpad:'all',a:'',b:''},colors:{background:m.look==='dark'?'#0b1030':A.sky[1],accent:B.ic},code:exampleCode(cards?'hogerlager':'muntenjacht')});
+  return {kind:'code',spec,source:'voorbeeldspel',reason,tries,example:true}}
 
 // --- Speldescriptie: één formaat voor Claude en de reservegenerator ---
 let G=null;
@@ -523,21 +864,29 @@ function normSpec(sp,base){sp=sp&&typeof sp==='object'?sp:{};
       return {player_name:bc.player_name,name:t(a.character_name??a.name,bc.name,24),body:hx(a.body_color??a.body,bc.body),accent:hx(a.accent_color??a.accent,bc.accent),
         shape:en(a.shape,LOOK.shape,bc.shape),hat:en(a.hat,LOOK.hat,bc.hat),eyes:en(a.eyes,LOOK.eyes,bc.eyes),extra:en(a.extra,LOOK.extra,bc.extra)}})};
 }
-const choiceLabels=()=>{const lab=k=>PICKS.find(P=>P.key===k).opts.find(o=>o.v===String(S.mix[k]))?.t;return {modus:lab('mode'),soort:lab('type'),sfeer:lab('look'),vijanden:lab('enemy'),moeilijkheid:lab('diff')}};
+const choiceLabels=()=>{const lab=k=>PICKS.find(P=>P.key===k)?.opts.find(o=>o.v===String(S.mix?.[k]))?.t;return {soort_spel:lab('genre'),modus:lab('mode'),sfeer:lab('look'),moeilijkheid:lab('diff')}};
 async function post(url,body,ms){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
   const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify(body)});clearTimeout(tm);
   const j=await r.json().catch(()=>({}));return r.ok?{ok:1,...j}:{ok:0,reason:j.reason||`server gaf ${r.status}`}}
   catch(e){return {ok:0,reason:e.name==='AbortError'?'Claude deed er te lang over':'server niet bereikbaar'}}}
+let GENSTATUS='';
+function genStatus(t){GENSTATUS=t;const el=$('genstatus');if(el)el.textContent=t}
 function generate(){
-  S.step='gen';sync();const m=S.mix;
-  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode,type:m.type,enemy:m.enemy,look:m.look};
-  const base=localSpec();
-  const ask=SERVER&&NET.ai?post('/api/generate',{interests:m.words,choices:choiceLabels(),characters:S.players.map(p=>({player:p.name,description:p.ans[1]||''}))},45000):Promise.resolve({ok:0,reason:SERVER?'geen API-sleutel op de server':'losse preview zonder server'});
-  Promise.all([ask,new Promise(r=>setTimeout(r,2600))]).then(([res])=>{
-    G={spec:res.ok?normSpec(res.spec,base):base,source:res.ok?`Claude (${res.source||'AI'})`:'trefwoorden',reason:res.ok?'':res.reason};
-    if(!res.ok)console.warn('AI-GameBuilder: reservegenerator gebruikt:',res.reason);
-    applyLooks();buildLevel();S.step='play';sync();loop()});
+  S.step='gen';GENSTATUS='';sync();const m=S.mix;
+  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode,type:m.genre==='race'?'race':'collect',enemy:'walk',look:m.look,genre:m.genre};
+  const t0=performance.now(),minWait=()=>new Promise(r=>setTimeout(r,Math.max(0,2600-(performance.now()-t0))));
+  (async()=>{let out;
+    if(SERVER&&NET.ai){genStatus('Claude schrijft nu de code van jullie spel. Dat duurt meestal 1 tot 3 minuten.');
+      out=await buildCode(()=>post('/api/game-code',{interests:m.words,ideas:m.ideas||[],choices:choiceLabels(),genre:m.genre,players:S.players.length,
+        characters:S.players.map(p=>({player:p.name,description:p.ans[1]||''}))},300000),genStatus);
+      post('/api/code-result',{ok:!!out.ok,repairs:out.repairs||0,error:out.ok?'':String(out.reason||'').slice(0,300)},5000)}
+    else out={ok:false,reason:SERVER?'geen API-sleutel op de server':'losse preview zonder server'};
+    await minWait();
+    if(out.ok)G={kind:'code',spec:out.spec,source:`Claude (${out.source||'AI'})`,reason:'',repairs:out.repairs,tries:out.tries};
+    else{console.warn('AI-GameBuilder: reservespel gebruikt:',out.reason);G=fallbackGame(out.reason,out.tries)}
+    startPlay()})();
 }
+function startPlay(){applyLooks();S.ctl=G.kind==='code'?G.spec.controls:null;if(G.kind!=='code')buildLevel();S.step='play';sync();if(G.kind!=='code')loop()}
 const GY=370,VW=768,VH=432;
 function physics(){const p=G.spec.physics,g={low:.42,normal:.62,high:.82}[p.gravity],h={low:105,normal:130,high:165}[p.jump];
   return {g,jv:Math.sqrt(2*g*h),spd:{slow:3.3,normal:4.2,fast:5.3}[p.speed]}}
@@ -582,7 +931,7 @@ function givePU(p,kind){const pu=G.spec.powerups.find(x=>x.kind===kind)||{name:P
   if(kind==='shield')p.shield=1;else if(kind==='slow_enemies')G.slow=480;else p.fx[{speed:'speed',super_jump:'sj',magnet:'mag',double_jump:'dbl'}[kind]]=600;
   p.score+=20;toast(`${p.name}: ${pu.name}! ${pu.description}`)}
 const keys={};
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.length===1?e.key.toLowerCase():e.key]=1;if(S.step==='play'&&e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.key.length===1?e.key.toLowerCase():e.key]=1;if(S.step==='play'&&(e.key.startsWith('Arrow')||e.key===' '))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=0});
 function step(){
   const c=S.cfg,L=G.L,P=G.P,gt=goalType(),sp=G.spec;if(G.won)return;
@@ -664,7 +1013,7 @@ async function renderGallery(){if(!GAL||Date.now()-GALT>15000){GALT=Date.now();G
 async function loadGame(code){code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);let g=null;
   if(SERVER){try{const r=await fetch('/api/games/'+code);if(r.ok)g=await r.json()}catch(e){}}else g=lsGames().find(x=>x.code===code);
   if(!g||!g.spec){alertBox(`Geen spel gevonden met code ${code}.`);return}
-  PEND=g;if(S.step!=='lobby'){S.step='lobby';G=null;S.players.forEach(p=>{p.ans={};p.color=p.base})}history.replaceState(null,'','?spel='+code);sync()}
+  PEND=g;if(S.step!=='lobby'){dropSandbox(SBF);SBF=null;S.step='lobby';S.ctl=null;G=null;S.players.forEach(p=>{p.ans={};p.color=p.base})}history.replaceState(null,'','?spel='+code);sync()}
 function alertBox(t){const st=$('stage');st.querySelector('.err')?.remove();st.insertAdjacentHTML('afterbegin',`<p class="err" role="alert">${esc(t)}</p>`)}
 function playSaved(g){const c=g.cfg||{},en=(v,l,d)=>l.includes(v)?v:d,num=(v,a,b,d)=>Number.isFinite(+v)?Math.max(a,Math.min(b,+v)):d;
   S.cfg={seed:num(c.seed,0,1e9,1)|0,diff:num(c.diff,0,2,1)|0,enemyMul:num(c.enemyMul,0,2,1),mode:en(c.mode,['pve','pvp'],'pve'),type:en(c.type,['race','collect','defeat'],'race'),enemy:en(c.enemy,['walk','fly','jump','none'],'walk'),look:String(c.look||'')};
@@ -674,9 +1023,11 @@ function playSaved(g){const c=g.cfg||{},en=(v,l,d)=>l.includes(v)?v:d,num=(v,a,b
   // zelfde groep: iedereen krijgt zijn eigen poppetje terug (op naam); nieuwe spelers krijgen een poppetje uit het spel
   const mine=S.players.map(p=>saved.find(x=>x.player_name===p.name)),free=saved.filter(x=>!mine.includes(x));let k=0;
   const chars=mine.map(x=>x||(free.length?free[k++%free.length]:saved[k++%Math.max(1,saved.length)])||{});
-  G={spec:normSpec({...g.spec,characters:chars},localSpec()),source:String(g.source||'trefwoorden').slice(0,40),reason:'',loaded:g.code,code:g.code};
-  PEND=null;S.step='play';applyLooks();buildLevel();sync();loop()}
-function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify({bron:G.source,...(G.reason?{reden_reserve:G.reason}:{}),keuzes:choiceLabels(),interesses:S.mix.words,ontwerp:G.spec},null,2)}
+  const src=String(g.source||'trefwoorden').slice(0,40);
+  if(g.spec.kind==='code'){G={kind:'code',spec:normCode({...g.spec,code:String(g.spec.code||''),characters:chars}),source:src,reason:'',loaded:g.code,code:g.code}}
+  else G={spec:normSpec({...g.spec,characters:chars},localSpec()),source:src,reason:'',loaded:g.code,code:g.code};
+  PEND=null;startPlay()}
+function showJson(){const j=$('json');if(j&&G?.kind==='code'){j.textContent=`// ${G.spec.title} (${G.source})\n// Bediening: ${JSON.stringify(G.spec.controls)}\n\n`+G.spec.code;return}if(j&&G)j.textContent=JSON.stringify({bron:G.source,...(G.reason?{reden_reserve:G.reason}:{}),keuzes:choiceLabels(),interesses:S.mix.words,ontwerp:G.spec},null,2)}
 // --- tekenen ---
 function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
   if(s==='ring'){x.strokeStyle=col;x.lineWidth=4;x.arc(y[0],y[1],r*.7,0,7);x.stroke();return}
@@ -760,7 +1111,7 @@ function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
 function onMsg(m){if(!m)return;
   if(isCtl){if(m.type==='state'){S=m.S;ctlDL=S.left?Date.now()+S.left:0;renderPhones();paintAvatars();if(S.step==='q')showTime()}return}
-  if(m.type==='join'){addPlayer(m.name,m.id,true)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()}
+  if(m.type==='join'){addPlayer(m.name,m.id,true)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]={l:!!m.a.l,r:!!m.a.r,j:!!m.a.j,u:!!m.a.u,d:!!m.a.d,a:!!m.a.a,b:!!m.a.b};else act(m.pid,m.a)}else if(m.type==='hello')sync()}
 if(chan)chan.onmessage=({data})=>onMsg(data);
 if(sock){sock.on('msg',onMsg);
   sock.on('connect',()=>{

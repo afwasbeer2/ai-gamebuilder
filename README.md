@@ -1,6 +1,6 @@
 # AI-GameBuilder
 
-Schoolproject: een webapp waarmee een groep samen een 2D-platformspel maakt over hun gedeelde interesses. Het spel draait op één groot scherm, spelers doen mee met hun telefoon als controller, en een AI-gids leidt de groep met vragen en keuzes.
+Schoolproject: een webapp waarmee een groep samen een compleet nieuw 2D-spel maakt over hun gedeelde interesses: een platformspel, race, puzzel, kaartspel, doolhof, balspel of iets wat nog niet bestaat. In versie 2 programmeert de AI het spel zelf. Het spel draait op één groot scherm, spelers doen mee met hun telefoon als controller, en een AI-gids leidt de groep met vragen en keuzes.
 
 ## Doelgroep
 
@@ -11,19 +11,39 @@ Schoolproject: een webapp waarmee een groep samen een 2D-platformspel maakt over
 1. **Lobby**: het grote scherm toont een kamercode en een echte QR-code. Spelers scannen die met hun telefoon (max. 12, net als bij Mario Kart 8). Elke speler krijgt een eigen kleur.
 2. **Interesses (vrij typen)**: iedereen typt op z'n telefoon wat hij of zij leuk vindt, bijvoorbeeld "Lord of the Rings".
 3. **Eigen poppetje**: iedereen beschrijft op z'n telefoon hoe zijn of haar poppetje eruitziet, bijvoorbeeld "een groene draak met een kroon". Je ziet meteen een schets. Claude maakt er het echte poppetje van (vorm, kleuren, hoofddeksel, ogen en een extra zoals cape, vleugels of zwaard) en geeft het een naam. Daar speel je mee. Je spelerskleur wordt de kleur van je poppetje, overal: in de lobby, bij het stemmen, in het spel en bij de uitslag.
-4. **Spelkeuzes (kaarten met plaatjes)**: samen (PvE) of tegen elkaar (PvP), soort spel, hoe de wereld eruitziet, wat voor vijanden en moeilijkheid. Elke keuze is een kaart met een plaatje en een korte titel; de uitleg staat eronder als ondertitel. De plaatjes en titels gebruiken jullie thema (bijv. "Orks verslaan", "Ringen verzamelen") en de sfeer die jullie al kozen.
+4. **Spelkeuzes (kaarten met plaatjes)**: soort spel (platform, race, puzzel, kaartspel, doolhof, balspel of "Verras ons!"), samen (PvE) of tegen elkaar (PvP), hoe de wereld eruitziet en de moeilijkheid. Elke keuze is een kaart met een plaatje en een korte titel; de uitleg staat eronder als ondertitel. De plaatjes gebruiken jullie thema en de sfeer die jullie al kozen.
+   - **Eigen ideeën**: één vraag is vrij: "Wat moet er zeker in jullie spel?" Iedereen mag één idee typen, zoals "de vloer is lava". De AI verwerkt die ideeën in de spelregels.
    - **Timer**: elke vraag heeft een timer (keuzes 30 seconden, typen 45 seconden). Heeft de meerderheid gekozen, dan is er nog maximaal 10 seconden. Wie dan nog niet koos, krijgt een willekeurige keuze. Is iedereen klaar, dan gaat het meteen door. Met **+15 s** geef je de groep meer tijd.
-5. **AI ontwerpt het spel**: de server vraagt Claude (Haiku) om een volledig spelontwerp in JSON: verhaal en missie, wereld en achtergrond, kleuren, natuurkunde (zwaartekracht, snelheid, sprong, dubbele sprong), vijanden (grootte, snelheid, achtervolgen), power-ups met eigen namen, en 3 tot 6 levelzones met grond, platforms (trap, bewegend), gevaren (stekels, lava), vijanden en verzamelobjecten. De browser controleert dat ontwerp en bouwt er het level mee.
-6. **Spelen en aanpassen**: de telefoons worden controllers. De knoppen (moeilijker, nachtmodus, ...) werken direct. Een getypte wens, zoals "maak er een vulkaanwereld van", gaat naar Claude, die het ontwerp aanpast.
+5. **De AI programmeert het spel (versie 2)**: de server stuurt alles naar Claude, die een compleet spel in JavaScript schrijft. Daarna:
+   - controleert de server de code met een JavaScript-parser (`acorn`) op syntaxfouten; bij een fout krijgt Claude die meteen terug om te repareren;
+   - zet de server in elke lus een "lusbewaker", zodat een lus die nooit stopt het spel netjes laat stoppen in plaats van de pagina te laten bevriezen;
+   - speelt een **testspeler** het spel 5 seconden onzichtbaar met willekeurige knoppen. Loopt het vast, blijft het scherm leeg of is het meteen afgelopen, dan krijgt Claude de foutmelding terug (maximaal 2 reparaties);
+   - lukt het niet, dan krijg je een reservespel: een platformspel (versie 1) of een voorbeeldspel in jullie thema.
+6. **Spelen en aanpassen**: de telefoons worden controllers, met de knoppen die het spel nodig heeft (pijlen, en knop A en B met een eigen naam, zoals "Turbo"). Een wens, zoals "voeg een bonusronde toe", gaat naar Claude, die de code aanpast; de testspeler controleert de nieuwe versie voordat die start.
+
+### Hoe de gegenereerde spellen veilig blijven
+
+De code die Claude schrijft draait in een **afgesloten zandbak**: een `<iframe sandbox="allow-scripts">` zonder `allow-same-origin`. Daardoor kan het spel niet bij de pagina eromheen, de cookies, de opgeslagen spellen of de sleutels. Een Content Security Policy blokkeert alle internetverkeer vanuit het spel. Het spel praat alleen via `postMessage` met de pagina: de pagina stuurt de knoppen van de telefoons, het spel meldt fouten en de uitslag. Het spel krijgt een vaste "speelomgeving" (spel-API) met functies voor knoppen, poppetjes tekenen, tekst en het einde van het spel.
 
 7. **Spel opslaan**: na het spelen druk je op **Spel opslaan**. Je krijgt een spelcode van 6 tekens en een deellink (`/?spel=CODE`). In het startscherm staat een galerij met opgeslagen spellen en een veld voor een spelcode. Een geladen spel slaat de vragen over: hetzelfde level, dezelfde wereld en regels. Spelers met dezelfde naam krijgen hun eigen poppetje terug; nieuwe spelers krijgen een poppetje uit het spel. Met het prullenbakje op een kaart in de galerij verwijder je een spel (na een bevestiging). Dat kan alleen in de browser waarin het spel is opgeslagen: de server geeft bij het opslaan een geheime sleutel mee, zodat niet iedereen andermans spellen kan weggooien.
 
-Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde reservegenerator. Tijdens het spelen zie je altijd een label: groen **"Ontworpen door Claude"** of oranje **"Reservegenerator"** met de reden.
+Zonder API-sleutel werkt alles ook: dan krijg je een reservespel (platformspel of voorbeeldspel). Tijdens het spelen zie je altijd een label: groen **"Geprogrammeerd door Claude"** (met het aantal reparaties) of oranje **"Reserve"** met de reden.
 
 ### Controleren of Claude echt meedoet
 
 - Open `/api/status` op je server (bijv. `https://jouw-app.onrender.com/api/status`). Daar moet `"ai": true` staan. Staat er `false`, dan leest de server geen `ANTHROPIC_API_KEY`. Bij `lastError` staat de laatste fout van Claude.
-- In de logs van de server (op Render: het tabblad **Logs**) zie je per spel `[generate] Claude ok in 3.1s` of `[generate] Claude mislukt: ...` met de reden.
+- In de logs van de server (op Render: het tabblad **Logs**) zie je per spel `[code] Claude (claude-opus-5-5) ok in 74.2s, ...`, gevonden fouten (`[fix] probleem: ...`) en `[code] resultaat: werkt` of `mislukt`.
+- Bij `code_stats` in `/api/status` staat hoeveel spellen meteen werkten, pas na een reparatie werkten of mislukten. Handig voor je verslag. (Deze tellers beginnen opnieuw als de server herstart.)
+
+### Model en kosten
+
+| Taak | Model (instelbaar) | Ongeveer per keer |
+|---|---|---|
+| Spelcode schrijven of aanpassen | `CODE_MODEL`, standaard `claude-opus-5-5` | $0,15 tot $0,40, en 1 tot 3 minuten wachten |
+| Reparatie na een fout | zelfde model | ongeveer evenveel extra |
+| Poppetjes en wensen in het platformspel (versie 1) | `CLAUDE_MODEL`, standaard `claude-haiku-5-5` | minder dan $0,01 |
+
+Wil je het goedkoper of sneller, zet dan `CODE_MODEL=claude-sonnet-5-5` (ongeveer de helft) of `claude-haiku-5-5` (veel goedkoper, maar de code werkt vaker niet).
 
 ## Techniek
 
@@ -32,8 +52,9 @@ Zonder API-sleutel werkt alles ook: dan gebruikt de app de ingebouwde reservegen
 | Server | Node.js + Express |
 | Telefoons koppelen | Socket.IO (kamers met een code van 4 letters) |
 | QR-code | `qrcode` |
-| AI | Claude API (`claude-haiku-5-5`) via `@anthropic-ai/sdk`, met structured outputs (`zod`) |
-| Game | Eigen canvas-engine in `public/index.html` |
+| AI | Claude API via `@anthropic-ai/sdk` met structured outputs (`zod`); spelcode met streaming |
+| Codecontrole | `acorn` (syntax en lusbewaker op de server), testspeler in de browser |
+| Game | Zandbak (sandbox-iframe) met vaste spel-API voor de spellen van Claude; eigen canvas-engine voor het platformspel |
 | Hosting | Render (zie `render.yaml`) |
 
 De API-sleutel staat alleen op de server, nooit in de browser.
@@ -63,12 +84,16 @@ Let op: het gratis plan van Render valt na een tijdje stil in slaap; de eerste k
 
 ## Toetsen (voor testen zonder telefoons)
 
-| Speler | Links | Rechts | Springen |
+Spellen van de AI (klik eerst op het spel):
+
+| Speler | Pijlen | Knop A | Knop B |
 |---|---|---|---|
-| 1 | ← | → | ↑ |
-| 2 | A | D | W |
-| 3 | J | L | I |
-| 4 | F | H | T |
+| 1 | ← → ↑ ↓ | M | N |
+| 2 | W A S D | Q | E |
+| 3 | I J K L | U | O |
+| 4 | T F G H | R | Y |
+
+Platformspel (versie 1): speler 1 pijltjes, speler 2 A D W, speler 3 J L I, speler 4 F H T (links, rechts, springen).
 
 Speler 5 tot en met 12 spelen met hun telefoon.
 
@@ -77,7 +102,7 @@ Speler 5 tot en met 12 spelen met hun telefoon.
 - `server.js`: webserver, kamers, QR-code, de Claude-aanroep en opgeslagen spellen (`/api/games`)
 - `data/games.json`: opgeslagen spellen (wordt vanzelf gemaakt, staat niet op GitHub)
 - `public/index.html`: groot scherm, telefooncontroller (`/c/KAMERCODE`) en het spel
-- `CHANGELOG.md`: wat er per versie veranderd is (versie 1 staat vast op de branch `versie-1`)
+- `CHANGELOG.md`: wat er per versie veranderd is, en wat wel en niet lukt (versie 1 staat vast op de branch `versie-1`)
 - `render.yaml`: instellingen voor Render
 - `.env.example`: voorbeeld voor je eigen `.env`
 

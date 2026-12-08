@@ -2,7 +2,43 @@
 
 ## Versie 2 (in ontwikkeling)
 
-Hier komen de wijzigingen voor versie 2.
+### Doel
+Niet alleen platformspellen, maar elk soort 2D-spel: van puzzels en races tot kaartspellen. De prompts en keuzes van de groep worden samengevoegd, en de AI programmeert daar een totaal origineel spel van.
+
+### Wat er veranderd is
+- **Nieuwe vragenronde**: interesses, eigen poppetje, soort spel (platform, race, puzzel, kaartspel, doolhof, balspel of "Verras ons!"), samen of tegen elkaar, een eigen idee per speler ("Wat moet er zeker in jullie spel?"), sfeer en moeilijkheid. Elk soort spel heeft een eigen plaatje.
+- **Claude programmeert het spel zelf** (aanpak A uit het onderzoek). Claude krijgt een vaste speelomgeving met een kleine spel-API (`init`, `update`, `draw`, knoppen per speler, poppetjes tekenen, `g.end`) en een werkend voorbeeldspel. Het model is standaard Claude Opus 5.5 en is instelbaar met `CODE_MODEL`.
+- **Veilige zandbak**: het spel draait in een `<iframe sandbox="allow-scripts">` zonder toegang tot de pagina, cookies of internet (Content Security Policy). Het praat alleen via `postMessage`.
+- **Betrouwbaarheid, in vier lagen**:
+  1. Structured outputs: Claude levert altijd geldige JSON met titel, uitleg, knoppen, kleuren, poppetjes en code.
+  2. Syntaxcontrole op de server met `acorn`; bij een fout krijgt Claude die meteen terug.
+  3. Lusbewaker: in elke lus zet de server een teller. Een lus die nooit stopt, geeft een duidelijke fout in plaats van een bevroren pagina.
+  4. Testspeler: het spel draait eerst 5 seconden onzichtbaar met willekeurige knoppen. Bij een fout, een leeg scherm of een spel dat meteen afgelopen is, krijgt Claude de foutmelding met regelnummer terug. Maximaal 2 reparaties.
+- **Reservespel** als het niet lukt of als er geen API-sleutel is: het platformspel uit versie 1, of een van twee voorbeeldspellen in jullie thema ("Muntenjacht" en "Hoger of lager").
+- **Telefoonknoppen per spel**: het spel kiest zelf welke pijlen het nodig heeft en geeft knop A en B een naam (bijv. "Turbo").
+- **Aanpassen met wensen**: een wens gaat met de huidige code naar Claude, die de code aanpast; de testspeler controleert de nieuwe versie. Loopt een spel tijdens het spelen vast, dan verschijnt een knop "Laat de AI het repareren".
+- **Opslaan** werkt ook voor de nieuwe spellen (de code wordt mee opgeslagen).
+- **Meten**: `/api/status` telt hoeveel spellen meteen werkten, pas na een reparatie werkten of mislukten (`code_stats`).
+
+### Wat wel lukt (getest)
+Getest met een nagebootste Claude (een testserver die vaste antwoorden geeft) en zonder API-sleutel:
+- De hele ronde van vragen tot spelen, met gesimuleerde telefoons en met een echte telefooncontroller; de telefoonknoppen besturen het poppetje in het spel.
+- Een spel met een **fout tijdens het spelen** (bijvoorbeeld een functie die niet bestaat): de testspeler vindt de fout met regelnummer en Claude repareert het.
+- Een spel met een **syntaxfout**: de server vangt het af en laat Claude het repareren voordat de browser het ziet.
+- Een spel met een **oneindige lus**: de lusbewaker stopt het, de testspeler meldt het en Claude repareert het. Zonder lusbewaker liep de hele browser vast.
+- Een spel dat **niets tekent**: de testspeler ziet een leeg scherm en Claude repareert het.
+- Een **wens** aanpassen, opslaan, laden via deellink en verwijderen.
+- **Zonder AI**: de reservespellen werken voor elk soort spel, ook in de losse preview.
+
+### Wat (nog) niet lukt of onzeker is
+- **Nog niet getest met de echte Claude**, omdat er hier geen API-sleutel is. Hoe vaak de spellen echt werken en hoe leuk ze zijn, moet nog blijken. Onderzoek (V-GameGym, 2025) laat zien dat AI-modellen ongeveer de helft van de spellen in één keer goed maken; de testspeler en de reparaties moeten dat omhoog halen. Meet dit met `code_stats` (bijvoorbeeld 20 spellen maken en tellen).
+- **Wachten**: een spel laten programmeren duurt naar schatting 1 tot 3 minuten, en elke reparatie nog eens zo lang. Voor een klas is dat lang.
+- **Kosten**: ongeveer $0,15 tot $0,40 per spel met Claude Opus 5.5 (schatting), meer als er reparaties nodig zijn. Goedkoper kan met `CODE_MODEL=claude-sonnet-5-5`.
+- **De testspeler ziet alleen echte fouten**, niet of een spel leuk, eerlijk of te moeilijk is. Een spel kan dus "werken" maar saai of onspeelbaar zijn.
+- **Om-de-beurt-spellen** (zoals echte kaartspellen) zijn lastiger op één groot scherm, omdat iedereen de kaarten van iedereen ziet. Er zijn geen geheime kaarten op de telefoon.
+- **Poppetjes** zijn kleine getekende figuurtjes; de AI kan ze niet in elk spel even mooi gebruiken.
+- **Platformspel**: bij "Platformspel" schrijft Claude ook de code zelf. Het oude, betrouwbare platformspel uit versie 1 is nu alleen nog het reservespel.
+- **Opgeslagen spellen** worden op het gratis Render-plan gewist bij een herstart (zie README).
 
 ## Versie 1.0 (8 december 2026)
 

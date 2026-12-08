@@ -43,6 +43,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
 .chip.on{background:var(--sun);color:#1b1b1b}
 .opt{width:100%;text-align:left;font-size:14px;padding:8px 12px}
 .opt.on{background:var(--coral);color:#fff}
+.lockin{width:100%;min-height:52px;font-size:17px;margin-top:8px;position:sticky;bottom:10px;z-index:3;box-shadow:0 6px 20px rgba(0,0,0,.5)}.lockin:disabled{opacity:.5}.locked{color:#3ddc84;font-weight:800}.opt:disabled{opacity:.55;cursor:default}.opt.on:disabled{opacity:1}
 .pad{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto;user-select:none;-webkit-user-select:none;touch-action:none}
 .pad button{min-height:76px;font-size:26px}.pad .jmp{grid-column:span 2;background:var(--coral);color:#fff;font-size:20px}
 .pad button.held{filter:brightness(1.4)}
@@ -123,6 +124,7 @@ iframe.sb{position:absolute;inset:0;width:100%;height:100%;border:0;background:#
 .how{background:var(--card);border-radius:14px;padding:10px 14px;margin-top:10px}.how h3{font-size:18px}.how p{margin:4px 0 0;color:var(--mute)}
 .pad.v2{display:flex;flex-direction:column;gap:8px}.dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.dpad.lr{grid-template-columns:1fr 1fr}.dpad button{min-height:56px;font-size:22px}
 .ab{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:8px}.ab button{min-height:64px;font-size:17px}.bbtn{background:#3a86ff;color:#fff}.ctl-only .opt svg.ill{width:100px}
+.ctl-only .lockin{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(340px,calc(100% - 28px));min-height:58px}.ctl-only .phone:has(.lockin){padding-bottom:84px}
 .err{background:var(--coral);color:#fff;font-weight:800;border-radius:12px;padding:8px 12px;margin:0 0 12px}
 canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:16px}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
@@ -297,6 +299,613 @@ function draw(g, ctx) {
     const gs = guesses[i];
     if (gs) g.text(ctx, phase === 'guess' ? '✓' : (gs === 'hoger' ? '▲' : '▼'), x, y - 78, { size: 20, align: 'center', color: '#ffd23f' });
   });
+}
+</script>
+<script type="text/plain" id="ex-race">
+// Voorbeeldspel "Race" (bovenaanzicht). Gebruikt de keuzes van de groep:
+// track: laps (rondjes) / point (van start naar finish) / endless (overleven met levens)
+// vehicle: car of mount (sturen + gas) / foot / fly (direct bewegen, vliegen gaat ook naast de baan)
+// hazard: clean / obstacles (pionnen op de baan) / items (pak een doos, A = turbo, B = slijm achter je laten)
+let wps, closed, laps, obst, boxes, slime, ghost, timeLeft, done, order, C;
+function init(g) {
+  C = g.theme.choices || {};
+  const track = C.track || 'laps', veh = C.vehicle || 'car';
+  C.track = track; C.vehicle = veh; C.hazard = C.hazard || 'clean';
+  wps = []; closed = track !== 'point';
+  if (closed) {
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 - Math.PI / 2, w = 1 + (g.rand() - .5) * .25;
+      wps.push({ x: 480 + Math.cos(a) * 380 * w, y: 305 + Math.sin(a) * 165 * w });
+    }
+  } else {
+    for (let i = 0; i < 9; i++) wps.push({ x: 70 + i * 102, y: i % 2 ? 150 + g.rand() * 60 : 400 + g.rand() * 80 });
+  }
+  laps = track === 'laps' ? 3 : 1;
+  timeLeft = track === 'endless' ? 75 : 120;
+  done = []; order = 0;
+  const s = wps[0], n = wps[1];
+  const ang = Math.atan2(n.y - s.y, n.x - s.x);
+  g.players.forEach((p, i) => {
+    const row = Math.floor(i / 4), col = i % 4;
+    p.x = s.x - Math.cos(ang) * (20 + row * 34) + Math.cos(ang + Math.PI / 2) * (col - 1.5) * 22;
+    p.y = s.y - Math.sin(ang) * (20 + row * 34) + Math.sin(ang + Math.PI / 2) * (col - 1.5) * 22;
+    p.a = ang; p.v = 0; p.wp = 1; p.lap = 0; p.score = 0; p.lives = 3; p.out = false; p.fin = 0;
+    p.item = ''; p.turbo = 0; p.spin = 0; p.hurt = 0;
+  });
+  obst = []; boxes = []; slime = [];
+  const nObs = C.hazard === 'obstacles' || track === 'endless' ? 6 + g.theme.difficulty * 3 : 0;
+  for (let k = 0; k < nObs; k++) obst.push(onTrack(g, 2));
+  if (C.hazard === 'items') for (let k = 0; k < 6; k++) boxes.push(Object.assign(onTrack(g, 2), { t: 0 }));
+  ghost = g.mode === 'pve' ? { x: s.x, y: s.y, wp: 1, lap: 0, sp: 150 + g.theme.difficulty * 35, fin: false } : null;
+}
+function onTrack(g, skip) {
+  const n = closed ? wps.length : wps.length - 1;
+  const i = skip + Math.floor(g.rand() * (n - skip)), a = wps[i], b = wps[(i + 1) % wps.length], t = g.rand(), off = (g.rand() - .5) * 60;
+  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+  return { x: a.x + dx * t - dy / L * off, y: a.y + dy * t + dx / L * off };
+}
+function distRoad(x, y) {
+  let best = 1e9;
+  const n = closed ? wps.length : wps.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = wps[i], b = wps[(i + 1) % wps.length], dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t));
+  }
+  return best;
+}
+function advance(o) {
+  const w = wps[o.wp % wps.length];
+  if (Math.hypot(w.x - o.x, w.y - o.y) < 75) {
+    if (closed) { o.wp++; if (o.wp % wps.length === 1) o.lap++; }
+    else if (o.wp < wps.length - 1) o.wp++;
+    else { o.lap = 1; }
+  }
+}
+function update(g, dt) {
+  timeLeft -= dt;
+  const car = C.vehicle === 'car' || C.vehicle === 'mount', fly = C.vehicle === 'fly';
+  const top = (car ? 300 : 230) * (1 + g.theme.difficulty * .08);
+  g.players.forEach((p, i) => {
+    if (p.out || p.fin) return;
+    const k = g.input(i), pr = g.pressed(i);
+    if (p.spin > 0) { p.spin -= dt; p.a += dt * 12; p.v *= .9; }
+    else if (car) {
+      if (k.left) p.a -= 3 * dt;
+      if (k.right) p.a += 3 * dt;
+      if (k.up || k.a && !p.item) p.v += 380 * dt; else if (k.down) p.v -= 500 * dt; else p.v *= Math.pow(.4, dt);
+    } else {
+      let dx = (k.right ? 1 : 0) - (k.left ? 1 : 0), dy = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+      if (dx || dy) { p.a = Math.atan2(dy, dx); p.v += 900 * dt; } else p.v *= Math.pow(.02, dt);
+    }
+    if (pr.a && p.item === 'turbo') { p.turbo = 1.5; p.item = ''; }
+    if (pr.b && p.item === 'slijm') { slime.push({ x: p.x - Math.cos(p.a) * 30, y: p.y - Math.sin(p.a) * 30, by: i, t: 12 }); p.item = ''; }
+    if (p.turbo > 0) p.turbo -= dt;
+    const off = !fly && distRoad(p.x, p.y) > 50;
+    const max = top * (off ? .45 : 1) * (p.turbo > 0 ? 1.6 : 1);
+    p.v = Math.max(-max / 3, Math.min(max, p.v));
+    p.x += Math.cos(p.a) * p.v * dt; p.y += Math.sin(p.a) * p.v * dt;
+    p.x = Math.max(15, Math.min(g.W - 15, p.x)); p.y = Math.max(80, Math.min(g.H - 15, p.y));
+    if (p.hurt > 0) p.hurt -= dt;
+    for (const o of obst) if (p.hurt <= 0 && Math.hypot(o.x - p.x, o.y - p.y) < 24) {
+      p.v = -60; p.spin = .5; p.hurt = 1.2;
+      if (C.track === 'endless') { p.lives--; if (p.lives <= 0) p.out = true; }
+    }
+    for (const b of boxes) if (b.t <= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 26 && !p.item) { p.item = g.rand() < .5 ? 'turbo' : 'slijm'; b.t = 5; }
+    for (let s = slime.length - 1; s >= 0; s--) if (slime[s].by !== i && Math.hypot(slime[s].x - p.x, slime[s].y - p.y) < 26) { p.spin = 1; slime.splice(s, 1); }
+    advance(p);
+    p.score = p.lap * 100 + p.wp;
+    if (C.track !== 'endless' && p.lap >= laps) { p.fin = ++order; done.push(i); }
+  });
+  for (const b of boxes) if (b.t > 0) b.t -= dt;
+  for (let s = slime.length - 1; s >= 0; s--) { slime[s].t -= dt; if (slime[s].t <= 0) slime.splice(s, 1); }
+  if (C.track === 'endless') {
+    if (g.rand() < dt * (.25 + g.time * .01)) obst.push(onTrack(g, 0));
+    if (obst.length > 40) obst.shift();
+    g.players.forEach(p => { if (!p.out) p.score = Math.floor(g.time); });
+  }
+  if (ghost && !ghost.fin) {
+    const w = wps[ghost.wp % wps.length], d = Math.hypot(w.x - ghost.x, w.y - ghost.y) || 1;
+    ghost.x += (w.x - ghost.x) / d * ghost.sp * dt; ghost.y += (w.y - ghost.y) / d * ghost.sp * dt;
+    advance(ghost);
+    if (C.track !== 'endless' && ghost.lap >= laps) ghost.fin = true;
+  }
+  checkEnd(g);
+}
+function checkEnd(g) {
+  const alive = g.players.filter(p => !p.out);
+  if (C.track === 'endless') {
+    if (!alive.length || (g.mode === 'pvp' && g.players.length > 1 && alive.length === 1 && g.time > 3) || timeLeft <= 0) {
+      const best = alive[0] || g.players.reduce((a, b) => (b.score > a.score ? b : a));
+      if (g.mode === 'pvp') g.end({ winner: best.index, message: best.name + ' hield het het langst vol!' });
+      else g.end({ message: alive.length ? 'Samen overleefd! ' + alive.length + ' van jullie haalden het einde.' : 'Iedereen is af na ' + Math.floor(g.time) + ' seconden.' });
+    }
+    return;
+  }
+  if (g.mode === 'pvp' && done.length) { const w = g.players[done[0]]; return g.end({ winner: w.index, message: w.name + ' komt als eerste over de finish!' }); }
+  if (ghost && done.length && !ghost.fin) return g.end({ message: g.players[done[0]].name + ' versloeg de ' + g.theme.enemy + '! Jullie winnen samen.' });
+  if (ghost && ghost.fin) return g.end({ message: 'De ' + g.theme.enemy + ' was sneller. Nog een keer?' });
+  if (timeLeft <= 0) {
+    const best = g.players.reduce((a, b) => (b.score > a.score ? b : a));
+    g.end({ winner: g.mode === 'pvp' ? best.index : null, message: 'De tijd is op! ' + best.name + ' lag voor.' });
+  }
+}
+function draw(g, ctx) {
+  ctx.fillStyle = g.colors.background; ctx.fillRect(0, 0, g.W, g.H);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const road = () => { ctx.beginPath(); wps.forEach((w, i) => (i ? ctx.lineTo(w.x, w.y) : ctx.moveTo(w.x, w.y))); if (closed) ctx.closePath(); ctx.stroke(); };
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 108; road();
+  ctx.strokeStyle = '#4a4e5a'; ctx.lineWidth = 98; road();
+  ctx.setLineDash([18, 16]); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; road(); ctx.setLineDash([]);
+  const f = closed ? wps[0] : wps[wps.length - 1];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { ctx.fillStyle = (r + c) % 2 ? '#fff' : '#111'; ctx.fillRect(f.x - 20 + c * 10, f.y - 20 + r * 10, 10, 10); }
+  if (!closed) g.text(ctx, 'FINISH', f.x, f.y - 30, { size: 16, align: 'center' });
+  for (const o of obst) { ctx.fillStyle = '#ff8c1a'; ctx.beginPath(); ctx.moveTo(o.x, o.y - 14); ctx.lineTo(o.x + 11, o.y + 10); ctx.lineTo(o.x - 11, o.y + 10); ctx.fill(); }
+  for (const b of boxes) if (b.t <= 0) { ctx.fillStyle = g.colors.accent; ctx.fillRect(b.x - 12, b.y - 12, 24, 24); g.text(ctx, '?', b.x, b.y + 7, { size: 18, align: 'center', color: '#13203a' }); }
+  for (const s of slime) { ctx.fillStyle = 'rgba(120,220,60,.8)'; ctx.beginPath(); ctx.arc(s.x, s.y, 16, 0, 7); ctx.fill(); }
+  if (ghost) {
+    ctx.fillStyle = '#2b1d3a'; ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 18, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ghost.x - 6, ghost.y - 3, 4, 0, 7); ctx.arc(ghost.x + 6, ghost.y - 3, 4, 0, 7); ctx.fill();
+  }
+  g.players.forEach((p, i) => {
+    if (p.out || (p.hurt > 0 && Math.floor(g.time * 10) % 2)) return;
+    if (C.vehicle === 'car') {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.color; ctx.fillRect(-18, -11, 36, 22); ctx.fillStyle = '#13203a'; ctx.fillRect(4, -8, 8, 16); ctx.restore();
+      g.drawPlayer(ctx, i, p.x - 12, p.y - 30, 24, Math.cos(p.a) < 0 ? -1 : 1);
+    } else {
+      if (C.vehicle === 'fly') { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 18, 14, 5, 0, 0, 7); ctx.fill(); }
+      if (C.vehicle === 'mount') { ctx.fillStyle = '#8a5a2b'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 20, 10, 0, 0, 7); ctx.fill(); }
+      g.drawPlayer(ctx, i, p.x - 17, p.y - (C.vehicle === 'fly' ? 30 : 22), 34, Math.cos(p.a) < 0 ? -1 : 1);
+    }
+    if (p.item) g.text(ctx, p.item === 'turbo' ? 'A: turbo' : 'B: slijm', p.x, p.y + 30, { size: 11, align: 'center' });
+  });
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, g.W, 64);
+  if (C.track === 'endless') g.text(ctx, Math.floor(g.time) + ' s overleefd', 16, 40, { size: 24 });
+  else g.text(ctx, closed ? 'Ronde ' + Math.min(laps, 1 + Math.max(0, ...g.players.map(p => p.lap))) + ' van ' + laps : 'Race naar de finish!', 16, 40, { size: 24 });
+  g.players.forEach((p, i) => {
+    const x = 300 + i * 54;
+    ctx.fillStyle = p.color; ctx.fillRect(x, 24, 12, 12);
+    g.text(ctx, C.track === 'endless' ? '♥' + Math.max(0, p.lives) : p.fin ? '#' + p.fin : (p.lap + 1), x + 16, 36, { size: 15 });
+  });
+  if (ghost) g.text(ctx, 'Versla de ' + g.theme.enemy + '!', g.W - 16, 40, { size: 18, align: 'right' });
+}
+</script>
+<script type="text/plain" id="ex-doolhof">
+// Voorbeeldspel "Doolhof" (bovenaanzicht). Gebruikt de keuzes van de groep:
+// mgoal: exit (uitgang vinden) / treasure (schatten verzamelen) / escape (uitgang vinden terwijl een achtervolger jaagt)
+// view: all (alles zien) / dark (alleen een lichtcirkel rond elke speler)
+// shift: fixed / moving (af en toe verschuiven er muren)
+const CS = 40, COLS = 23, ROWS = 11, OY = 76, OX = 20;
+let grid, exitC, items, chaser, timeLeft, shiftT, C, outCount, fog;
+function cell(c, r) { return c >= 0 && r >= 0 && c < COLS && r < ROWS ? grid[r][c] : 1; }
+function init(g) {
+  C = g.theme.choices || {};
+  C.mgoal = C.mgoal || 'exit';
+  grid = [];
+  for (let r = 0; r < ROWS; r++) { grid.push([]); for (let c = 0; c < COLS; c++) grid[r].push(1); }
+  const stack = [[1, 1]]; grid[1][1] = 0;
+  while (stack.length) {
+    const [c, r] = stack[stack.length - 1];
+    const nb = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dy]) => [c + dx, r + dy, dx, dy]).filter(([x, y]) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1 && grid[y][x] === 1);
+    if (!nb.length) { stack.pop(); continue; }
+    const [x, y, dx, dy] = nb[Math.floor(g.rand() * nb.length)];
+    grid[r + dy / 2][c + dx / 2] = 0; grid[y][x] = 0; stack.push([x, y]);
+  }
+  for (let k = 0; k < 18; k++) openRandomWall(g);
+  exitC = { c: COLS - 2, r: ROWS - 2 };
+  g.players.forEach((p, i) => {
+    const c = 1 + (i % 3) * 2, r = 1 + Math.floor(i / 3) * 2;
+    p.x = OX + (c + .5) * CS; p.y = OY + (r + .5) * CS; p.sx = p.x; p.sy = p.y;
+    p.score = 0; p.out = false; p.face = 1; p.hurt = 0;
+  });
+  items = [];
+  if (C.mgoal === 'treasure') for (let k = 0; k < 14 + g.players.length; k++) items.push(freeCell(g));
+  chaser = C.mgoal === 'escape' ? Object.assign(freeCellFar(g), { t: 0, sp: .42 - g.theme.difficulty * .08 }) : null;
+  timeLeft = C.mgoal === 'treasure' ? 60 : 100 - g.theme.difficulty * 10;
+  shiftT = 8; outCount = 0;
+  if (C.view === 'dark') { fog = document.createElement('canvas'); fog.width = g.W; fog.height = g.H; }
+}
+function openRandomWall(g) {
+  for (let t = 0; t < 50; t++) {
+    const c = 1 + Math.floor(g.rand() * (COLS - 2)), r = 1 + Math.floor(g.rand() * (ROWS - 2));
+    if (grid[r][c] !== 1) continue;
+    if ((cell(c - 1, r) === 0 && cell(c + 1, r) === 0) || (cell(c, r - 1) === 0 && cell(c, r + 1) === 0)) { grid[r][c] = 0; return [c, r]; }
+  }
+  return null;
+}
+function freeCell(g) {
+  for (let t = 0; t < 200; t++) { const c = Math.floor(g.rand() * COLS), r = Math.floor(g.rand() * ROWS); if (grid[r][c] === 0 && c > 5) return { c, r }; }
+  return { c: exitC.c, r: 1 };
+}
+function freeCellFar(g) { let f = freeCell(g); for (let t = 0; t < 50 && f.c < 12; t++) f = freeCell(g); return { c: f.c, r: f.r, x: 0, y: 0 }; }
+function blocked(x, y) {
+  const R = 12;
+  for (const [dx, dy] of [[-R, -R], [R, -R], [-R, R], [R, R]]) if (cell(Math.floor((x + dx - OX) / CS), Math.floor((y + dy - OY) / CS)) === 1) return true;
+  return false;
+}
+function cellOf(p) { return { c: Math.floor((p.x - OX) / CS), r: Math.floor((p.y - OY) / CS) }; }
+function reachable(from, to) {
+  const seen = new Set([from.c + ',' + from.r]), q = [from];
+  while (q.length) {
+    const a = q.shift();
+    if (a.c === to.c && a.r === to.r) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { c: a.c + dx, r: a.r + dy }, key = n.c + ',' + n.r;
+      if (!seen.has(key) && cell(n.c, n.r) === 0) { seen.add(key); q.push(n); }
+    }
+  }
+  return false;
+}
+function stepToward(from, targets) {
+  const seen = new Map([[from.c + ',' + from.r, null]]), q = [from];
+  while (q.length) {
+    const a = q.shift();
+    if (targets.some(t => t.c === a.c && t.r === a.r)) {
+      let cur = a, key = a.c + ',' + a.r;
+      while (seen.get(key) && seen.get(key).prev && !(seen.get(key).prev.c === from.c && seen.get(key).prev.r === from.r)) { cur = seen.get(key).prev; key = cur.c + ',' + cur.r; }
+      return cur;
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { c: a.c + dx, r: a.r + dy }, key = n.c + ',' + n.r;
+      if (!seen.has(key) && cell(n.c, n.r) === 0) { seen.set(key, { prev: a }); q.push(n); }
+    }
+  }
+  return from;
+}
+function update(g, dt) {
+  timeLeft -= dt;
+  const sp = 170;
+  g.players.forEach((p, i) => {
+    if (p.out) return;
+    const k = g.input(i);
+    const dx = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * sp * dt, dy = ((k.down ? 1 : 0) - (k.up ? 1 : 0)) * sp * dt;
+    if (dx) { p.face = dx > 0 ? 1 : -1; if (!blocked(p.x + dx, p.y)) p.x += dx; }
+    if (dy && !blocked(p.x, p.y + dy)) p.y += dy;
+    if (p.hurt > 0) p.hurt -= dt;
+    const pc = cellOf(p);
+    if (C.mgoal !== 'treasure' && pc.c === exitC.c && pc.r === exitC.r) { p.out = true; p.score = g.players.length - outCount; outCount++; }
+    for (let j = items.length - 1; j >= 0; j--) if (items[j].c === pc.c && items[j].r === pc.r) { p.score++; items.splice(j, 1); }
+    if (chaser && p.hurt <= 0 && Math.hypot(chaser.x - p.x, chaser.y - p.y) < 26) { p.x = p.sx; p.y = p.sy; p.hurt = 2; }
+  });
+  if (chaser) {
+    chaser.t -= dt;
+    if (chaser.t <= 0) {
+      chaser.t = chaser.sp;
+      const live = g.players.filter(p => !p.out).map(cellOf);
+      if (live.length) { const n = stepToward({ c: chaser.c, r: chaser.r }, live); chaser.c = n.c; chaser.r = n.r; }
+    }
+    const tx = OX + (chaser.c + .5) * CS, ty = OY + (chaser.r + .5) * CS;
+    chaser.x = chaser.x ? chaser.x + (tx - chaser.x) * Math.min(1, dt * 10) : tx; chaser.y = chaser.y ? chaser.y + (ty - chaser.y) * Math.min(1, dt * 10) : ty;
+  }
+  if (C.shift === 'moving') {
+    shiftT -= dt;
+    if (shiftT <= 0) { shiftT = 8; shiftWalls(g); }
+  }
+  checkEnd(g);
+}
+function shiftWalls(g) {
+  for (let t = 0; t < 6; t++) {
+    const c = 1 + Math.floor(g.rand() * (COLS - 2)), r = 1 + Math.floor(g.rand() * (ROWS - 2));
+    if (grid[r][c] !== 0 || (c === exitC.c && r === exitC.r)) continue;
+    if (g.players.some(p => { const pc = cellOf(p); return Math.abs(pc.c - c) + Math.abs(pc.r - r) < 2; })) continue;
+    if (chaser && chaser.c === c && chaser.r === r) continue;
+    grid[r][c] = 1;
+    const ok = g.players.every(p => p.out || reachable(cellOf(p), exitC));
+    if (!ok) { grid[r][c] = 0; continue; }
+    for (let k = items.length - 1; k >= 0; k--) if (items[k].c === c && items[k].r === r) items.splice(k, 1);
+    openRandomWall(g);
+  }
+}
+function checkEnd(g) {
+  const all = g.players.every(p => p.out);
+  if (C.mgoal === 'treasure') {
+    if (!items.length || timeLeft <= 0) {
+      const best = g.players.reduce((a, b) => (b.score > a.score ? b : a)), tot = g.players.reduce((s, p) => s + p.score, 0);
+      if (g.mode === 'pvp') g.end({ winner: best.index, message: best.name + ' vond de meeste ' + g.theme.items + ' (' + best.score + ')!' });
+      else g.end({ message: 'Samen ' + tot + ' ' + g.theme.items + ' gevonden!' });
+    }
+    return;
+  }
+  if (g.mode === 'pvp' && outCount > 0) { const w = g.players.find(p => p.out); return g.end({ winner: w.index, message: w.name + ' vond als eerste de uitgang!' }); }
+  if (all) return g.end({ message: 'Iedereen is ontsnapt! Nog ' + Math.ceil(timeLeft) + ' seconden over.' });
+  if (timeLeft <= 0) g.end({ message: 'De tijd is op! ' + outCount + ' van de ' + g.players.length + ' kwamen eruit.' });
+}
+function draw(g, ctx) {
+  ctx.fillStyle = g.colors.background; ctx.fillRect(0, 0, g.W, g.H);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    ctx.fillStyle = grid[r][c] ? '#2c3550' : 'rgba(255,255,255,.08)';
+    ctx.fillRect(OX + c * CS, OY + r * CS, CS - (grid[r][c] ? 0 : 1), CS - (grid[r][c] ? 0 : 1));
+  }
+  if (C.mgoal !== 'treasure') { ctx.fillStyle = '#3ddc84'; ctx.fillRect(OX + exitC.c * CS + 4, OY + exitC.r * CS + 4, CS - 8, CS - 8); g.text(ctx, 'UIT', OX + (exitC.c + .5) * CS, OY + (exitC.r + .5) * CS + 5, { size: 13, align: 'center', color: '#13203a' }); }
+  for (const it of items) { ctx.fillStyle = g.colors.accent; ctx.beginPath(); ctx.arc(OX + (it.c + .5) * CS, OY + (it.r + .5) * CS + Math.sin(g.time * 4 + it.c) * 2, 9, 0, 7); ctx.fill(); }
+  if (chaser) {
+    ctx.fillStyle = '#2b1d3a'; ctx.beginPath(); ctx.arc(chaser.x, chaser.y, 16, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff5d73'; ctx.beginPath(); ctx.arc(chaser.x - 5, chaser.y - 3, 4, 0, 7); ctx.arc(chaser.x + 5, chaser.y - 3, 4, 0, 7); ctx.fill();
+  }
+  g.players.forEach((p, i) => {
+    if (p.out || (p.hurt > 0 && Math.floor(g.time * 10) % 2)) return;
+    g.drawPlayer(ctx, i, p.x - 15, p.y - 20, 30, p.face);
+  });
+  if (fog) {
+    const f = fog.getContext('2d');
+    f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, g.W, g.H); f.fillStyle = 'rgba(5,8,20,.96)'; f.fillRect(0, 64, g.W, g.H);
+    f.globalCompositeOperation = 'destination-out';
+    g.players.forEach(p => {
+      if (p.out) return;
+      const gr = f.createRadialGradient(p.x, p.y, 20, p.x, p.y, 95);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      f.fillStyle = gr; f.beginPath(); f.arc(p.x, p.y, 95, 0, 7); f.fill();
+    });
+    ctx.drawImage(fog, 0, 0);
+    if (C.mgoal !== 'treasure') { ctx.fillStyle = 'rgba(61,220,132,' + (.5 + Math.sin(g.time * 4) * .3) + ')'; ctx.beginPath(); ctx.arc(OX + (exitC.c + .5) * CS, OY + (exitC.r + .5) * CS, 10, 0, 7); ctx.fill(); }
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, g.W, 64);
+  g.text(ctx, 'Nog ' + Math.max(0, Math.ceil(timeLeft)) + ' s', 16, 40, { size: 24 });
+  g.text(ctx, C.mgoal === 'treasure' ? 'Pak de ' + g.theme.items + '!' : C.mgoal === 'escape' ? 'Vlucht voor de ' + g.theme.enemy + ' naar de uitgang!' : 'Zoek de uitgang!', 160, 40, { size: 18 });
+  if (C.shift === 'moving') g.text(ctx, 'Muren schuiven over ' + Math.ceil(shiftT) + ' s', g.W - 16, 40, { size: 16, align: 'right' });
+  else if (C.mgoal === 'treasure') g.players.forEach((p, i) => { const x = 560 + i * 32; ctx.fillStyle = p.color; ctx.fillRect(x, 24, 10, 10); g.text(ctx, p.score, x + 13, 35, { size: 13 }); });
+}
+</script>
+<script type="text/plain" id="ex-balspel">
+// Voorbeeldspel "Balspel" (bovenaanzicht). Gebruikt de keuzes van de groep:
+// sport: soccer (doelen) / basket (ring: bal erdoor = 2 punten) / volley (net in het midden, scoor tegen de achterwand) / crazy (twee ballen, bewegende doelen)
+// teams: two (twee teams) / ffa (iedereen voor zich: wie het laatst raakte scoort) / coop (samen tegen computerspelers)
+// length: time (2 minuten) / goals (tot 5 punten)
+const TOP = 70, GH = 170;
+let balls, bots, score, timeLeft, C, flash, goalY;
+function init(g) {
+  C = g.theme.choices || {};
+  C.sport = C.sport || 'soccer'; C.teams = C.teams || (g.mode === 'pve' ? 'coop' : 'two'); C.length = C.length || 'time';
+  const n = g.players.length;
+  g.players.forEach((p, i) => {
+    p.team = C.teams === 'two' ? i % 2 : C.teams === 'coop' ? 0 : i;
+    const left = C.teams === 'ffa' ? i % 2 === 0 : p.team === 0;
+    p.x = left ? 200 + (i % 3) * 40 : g.W - 200 - (i % 3) * 40;
+    p.y = TOP + 60 + ((i * 97) % (g.H - TOP - 120));
+    p.vx = 0; p.vy = 0; p.score = 0; p.face = left ? 1 : -1; p.kick = 0;
+  });
+  balls = [newBall(g)];
+  if (C.sport === 'crazy') balls.push(newBall(g));
+  bots = [];
+  if (C.teams === 'coop') for (let k = 0; k < 2 + Math.min(2, Math.floor(n / 4)) + g.theme.difficulty; k++) bots.push({ x: g.W - 150 - k * 60, y: TOP + 80 + k * 90, sp: 130 + g.theme.difficulty * 30 });
+  score = [0, 0]; timeLeft = 120; flash = 0; goalY = (g.H + TOP) / 2;
+}
+function newBall(g) { return { x: g.W / 2, y: (g.H + TOP) / 2 + (g.rand() - .5) * 60, vx: (g.rand() - .5) * 80, vy: (g.rand() - .5) * 80, last: -1 }; }
+function update(g, dt) {
+  timeLeft -= dt; if (flash > 0) flash -= dt;
+  if (C.sport === 'crazy') goalY = (g.H + TOP) / 2 + Math.sin(g.time * 1.2) * 120;
+  const sp = 260;
+  g.players.forEach((p, i) => {
+    const k = g.input(i);
+    const ax = (k.right ? 1 : 0) - (k.left ? 1 : 0), ay = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+    p.vx += (ax * sp - p.vx) * Math.min(1, dt * 8); p.vy += (ay * sp - p.vy) * Math.min(1, dt * 8);
+    if (ax) p.face = ax;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    let minX = 20, maxX = g.W - 20;
+    if (C.sport === 'volley') { if (sideOf(g, p) === 0) maxX = g.W / 2 - 18; else minX = g.W / 2 + 18; }
+    p.x = Math.max(minX, Math.min(maxX, p.x)); p.y = Math.max(TOP + 18, Math.min(g.H - 18, p.y));
+    if (p.kick > 0) p.kick -= dt;
+    if (g.pressed(i).a) p.kick = .25;
+    for (const b of balls) hit(b, p.x, p.y, p.vx, p.vy, p.kick > 0 ? 620 : 360, i);
+  });
+  for (const bot of bots) {
+    const b = balls[0], tx = b.x + 30, ty = b.y, d = Math.hypot(tx - bot.x, ty - bot.y) || 1;
+    bot.x += (tx - bot.x) / d * bot.sp * dt; bot.y += (ty - bot.y) / d * bot.sp * dt;
+    for (const bb of balls) hit(bb, bot.x, bot.y, -bot.sp, 0, 380, -2);
+  }
+  for (const b of balls) moveBall(g, b, dt);
+  const target = C.length === 'goals' ? 5 : 1e9;
+  const vals = C.teams === 'ffa' ? g.players.map(p => p.score) : score;
+  if (Math.max(...vals) >= target || timeLeft <= 0) finish(g);
+}
+function sideOf(g, p) { return C.teams === 'ffa' ? (p.index % 2) : p.team === 1 ? 1 : 0; }
+function hit(b, x, y, vx, vy, power, who) {
+  const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
+  if (d < 32 && d > 0) {
+    b.vx = dx / d * power + vx * .5; b.vy = dy / d * power + vy * .5;
+    b.x = x + dx / d * 33; b.y = y + dy / d * 33; b.last = who;
+  }
+}
+function moveBall(g, b, dt) {
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  const f = Math.pow(C.sport === 'volley' ? .7 : .45, dt); b.vx *= f; b.vy *= f;
+  if (b.y < TOP + 12) { b.y = TOP + 12; b.vy = Math.abs(b.vy); }
+  if (b.y > g.H - 12) { b.y = g.H - 12; b.vy = -Math.abs(b.vy); }
+  if (C.sport === 'basket') {
+    for (const side of [0, 1]) {
+      const hx = side ? g.W - 70 : 70;
+      if (Math.hypot(b.x - hx, b.y - goalY) < 26) return goal(g, b, side, 2);
+    }
+    wall(g, b);
+    return;
+  }
+  const inGoal = C.sport === 'volley' || Math.abs(b.y - goalY) < GH / 2;
+  if (b.x < 12) { if (inGoal) return goal(g, b, 0, 1); b.x = 12; b.vx = Math.abs(b.vx); }
+  if (b.x > g.W - 12) { if (inGoal) return goal(g, b, 1, 1); b.x = g.W - 12; b.vx = -Math.abs(b.vx); }
+}
+function wall(g, b) {
+  if (b.x < 12) { b.x = 12; b.vx = Math.abs(b.vx); }
+  if (b.x > g.W - 12) { b.x = g.W - 12; b.vx = -Math.abs(b.vx); }
+}
+// side = kant waar de bal binnenging (0 = links, 1 = rechts)
+function goal(g, b, side, pts) {
+  if (C.teams === 'ffa') { if (b.last >= 0) g.players[b.last].score += pts; }
+  else if (C.teams === 'coop') { if (side === 1) score[0] += pts; else score[1] += pts; }
+  else score[side === 1 ? 0 : 1] += pts;
+  if (C.teams !== 'ffa') g.players.forEach(p => (p.score = score[p.team] || 0));
+  flash = 1;
+  Object.assign(b, newBall(g));
+}
+function finish(g) {
+  if (C.teams === 'ffa') {
+    const best = g.players.reduce((a, b) => (b.score > a.score ? b : a));
+    return g.end({ winner: best.index, message: best.name + ' wint met ' + best.score + ' punten!' });
+  }
+  if (C.teams === 'coop') return g.end({ message: score[0] > score[1] ? 'Gewonnen van de ' + g.theme.enemy + ': ' + score[0] + ' - ' + score[1] + '!' : score[0] === score[1] ? 'Gelijkspel tegen de ' + g.theme.enemy + ': ' + score[0] + ' - ' + score[1] : 'De ' + g.theme.enemy + ' winnen met ' + score[1] + ' - ' + score[0] + '. Revanche?' });
+  const w = score[0] === score[1] ? null : score[0] > score[1] ? 0 : 1;
+  g.end({ winner: w === null ? null : g.players.findIndex(p => p.team === w), message: w === null ? 'Gelijkspel: ' + score[0] + ' - ' + score[1] + '!' : 'Team ' + (w ? 'Rechts' : 'Links') + ' wint met ' + score[w] + ' - ' + score[1 - w] + '!' });
+}
+function draw(g, ctx) {
+  ctx.fillStyle = '#2f8f4e'; ctx.fillRect(0, TOP, g.W, g.H - TOP);
+  ctx.fillStyle = 'rgba(255,255,255,.06)'; for (let x = 0; x < g.W; x += 120) ctx.fillRect(x, TOP, 60, g.H - TOP);
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3;
+  ctx.strokeRect(6, TOP + 4, g.W - 12, g.H - TOP - 10);
+  ctx.beginPath(); ctx.moveTo(g.W / 2, TOP); ctx.lineTo(g.W / 2, g.H); ctx.stroke();
+  if (C.sport === 'volley') { ctx.fillStyle = '#eee'; ctx.fillRect(g.W / 2 - 4, TOP, 8, g.H - TOP); }
+  else { ctx.beginPath(); ctx.arc(g.W / 2, (g.H + TOP) / 2, 60, 0, 7); ctx.stroke(); }
+  if (C.sport === 'basket') {
+    for (const hx of [70, g.W - 70]) { ctx.strokeStyle = '#ff8c1a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(hx, goalY, 26, 0, 7); ctx.stroke(); }
+  } else if (C.sport !== 'volley') {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, goalY - GH / 2, 8, GH); ctx.fillRect(g.W - 8, goalY - GH / 2, 8, GH);
+  }
+  for (const bot of bots) { ctx.fillStyle = '#2b1d3a'; ctx.beginPath(); ctx.arc(bot.x, bot.y, 18, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bot.x - 6, bot.y - 4, 4, 0, 7); ctx.arc(bot.x + 6, bot.y - 4, 4, 0, 7); ctx.fill(); }
+  g.players.forEach((p, i) => {
+    if (C.teams === 'two') { ctx.fillStyle = p.team ? 'rgba(255,93,115,.6)' : 'rgba(80,160,255,.6)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 18, 6, 0, 0, 7); ctx.fill(); }
+    g.drawPlayer(ctx, i, p.x - 17, p.y - 22, 34, p.face);
+  });
+  for (const b of balls) {
+    ctx.fillStyle = C.sport === 'basket' ? '#ff8c1a' : '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#13203a'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 0, g.W, TOP);
+  g.text(ctx, C.length === 'goals' ? 'Tot 5 punten' : Math.max(0, Math.ceil(timeLeft)) + ' s', 16, 42, { size: 24 });
+  if (C.teams === 'ffa') g.players.forEach((p, i) => { const x = 220 + i * 56; ctx.fillStyle = p.color; ctx.fillRect(x, 26, 12, 12); g.text(ctx, p.score, x + 16, 38, { size: 16 }); });
+  else g.text(ctx, (C.teams === 'coop' ? 'Jullie ' : 'Links ') + score[0] + ' - ' + score[1] + (C.teams === 'coop' ? ' ' + g.theme.enemy : ' Rechts'), g.W / 2, 44, { size: 28, align: 'center' });
+  if (flash > 0) g.text(ctx, 'GOAL!', g.W / 2, g.H / 2, { size: 64, align: 'center', color: 'rgba(255,210,63,' + flash + ')' });
+}
+</script>
+<script type="text/plain" id="ex-puzzel">
+// Voorbeeldspel "Puzzel". Gebruikt de keuzes van de groep:
+// ptype: match (druk de pijl met de juiste kleur) / memory (onthoud de reeks pijlen) /
+//        riddle (kraak de geheime pijlcode met hints) / push (duw de blokken op de stippen)
+// pace: calm (rustig, vaste rondes) / rush (tegen de klok)
+const DIRS = ['up', 'right', 'down', 'left'], ARROW = { up: '↑', right: '→', down: '↓', left: '←' };
+const PAL = ['#ff5d73', '#3a86ff', '#ffd23f', '#3ddc84'], PALN = ['ROOD', 'BLAUW', 'GEEL', 'GROEN'];
+let C, round, rounds, phase, phaseT, timeLeft, seq, showI, target, tiles, code, msg, solved, lvl, total;
+function init(g) {
+  C = g.theme.choices || {};
+  C.ptype = C.ptype || 'memory'; C.pace = C.pace || 'calm';
+  timeLeft = C.pace === 'rush' ? 75 : 1e9;
+  rounds = C.pace === 'rush' ? 99 : C.ptype === 'push' ? 3 : C.ptype === 'riddle' ? 4 : 8;
+  round = 0; total = 0; msg = '';
+  g.players.forEach(p => { p.score = 0; p.inp = []; p.ok = false; p.hints = []; });
+  next(g);
+}
+function next(g) {
+  round++; solved = 0; phaseT = 0;
+  g.players.forEach(p => { p.inp = []; p.ok = false; p.hints = []; p.wrong = 0; });
+  if (C.ptype === 'memory') {
+    seq = []; for (let k = 0; k < 2 + round + g.theme.difficulty; k++) seq.push(DIRS[g.randInt(0, 3)]);
+    phase = 'show'; showI = 0; phaseT = .9;
+  } else if (C.ptype === 'match') {
+    target = g.randInt(0, 3); tiles = DIRS.map((_, i) => i).sort(() => g.rand() - .5);
+    phase = 'go'; phaseT = C.pace === 'rush' ? 4 : 6 - g.theme.difficulty;
+  } else if (C.ptype === 'riddle') {
+    code = []; for (let k = 0; k < 3 + (g.theme.difficulty > 1 ? 1 : 0); k++) code.push(DIRS[g.randInt(0, 3)]);
+    phase = 'go'; phaseT = C.pace === 'rush' ? 30 : 60;
+  } else {
+    makeLevel(g); phase = 'go'; phaseT = C.pace === 'rush' ? 40 : 90;
+  }
+}
+// --- duwpuzzel: rooster met muren, blokken en stippen ---
+const GW = 15, GHt = 9, CS = 48, GX = (960 - 15 * 48) / 2, GY = 86;
+function makeLevel(g) {
+  lvl = { walls: new Set(), blocks: [], spots: [] };
+  for (let c = 0; c < GW; c++) { lvl.walls.add(c + ',0'); lvl.walls.add(c + ',' + (GHt - 1)); }
+  for (let r = 0; r < GHt; r++) { lvl.walls.add('0,' + r); lvl.walls.add(GW - 1 + ',' + r); }
+  for (let k = 0; k < 6 + g.theme.difficulty * 2; k++) lvl.walls.add(g.randInt(3, GW - 4) + ',' + g.randInt(2, GHt - 3));
+  const used = new Set(lvl.walls), nb = Math.min(5, 2 + Math.floor(g.players.length / 3) + g.theme.difficulty);
+  const free = (c0, c1) => { for (let t = 0; t < 100; t++) { const c = g.randInt(c0, c1), r = g.randInt(2, GHt - 3), k = c + ',' + r; if (!used.has(k)) { used.add(k); return { c, r }; } } return null; };
+  for (let k = 0; k < nb; k++) { const b = free(3, GW - 4), s = free(2, GW - 3); if (b && s) { lvl.blocks.push(b); lvl.spots.push(s); } }
+  g.players.forEach((p, i) => { p.c = 1 + (i % 2); p.r = 1 + Math.floor(i / 2) % (GHt - 2); });
+}
+function isWall(c, r) { return lvl.walls.has(c + ',' + r); }
+function blockAt(c, r) { return lvl.blocks.find(b => b.c === c && b.r === r); }
+function pushMove(p, d) {
+  const dc = d === 'left' ? -1 : d === 'right' ? 1 : 0, dr = d === 'up' ? -1 : d === 'down' ? 1 : 0;
+  const nc = p.c + dc, nr = p.r + dr;
+  if (isWall(nc, nr)) return;
+  const b = blockAt(nc, nr);
+  if (b) { if (isWall(nc + dc, nr + dr) || blockAt(nc + dc, nr + dr)) return; b.c += dc; b.r += dr; p.score += 1; }
+  p.c = nc; p.r = nr;
+}
+function update(g, dt) {
+  timeLeft -= dt; phaseT -= dt;
+  if (timeLeft <= 0 || round > rounds) return finish(g);
+  g.players.forEach((p, i) => {
+    const pr = g.pressed(i), d = DIRS.find(k => pr[k]);
+    if (C.ptype === 'push') { if (d) pushMove(p, d); if (pr.b) makeLevel(g); return; }
+    if (!d || p.ok || phase !== 'go' || p.wrong > 0) return;
+    if (C.ptype === 'match') {
+      if (tiles[DIRS.indexOf(d)] === target) { p.ok = true; solved++; p.score += Math.max(1, 4 - solved); total++; } else { p.wrong = 1; }
+    } else if (C.ptype === 'memory') {
+      p.inp.push(d);
+      if (seq[p.inp.length - 1] !== d) { p.wrong = 1; p.inp = []; }
+      else if (p.inp.length === seq.length) { p.ok = true; solved++; p.score += 2; total++; }
+    } else {
+      p.inp.push(d);
+      if (p.inp.length === code.length) {
+        const good = p.inp.filter((x, k) => x === code[k]).length;
+        const rest = code.filter((x, k) => p.inp[k] !== x), half = p.inp.filter((x, k) => x !== code[k] && rest.includes(x) && rest.splice(rest.indexOf(x), 1)).length;
+        p.hints.unshift({ inp: p.inp.slice(), good, half }); p.hints.length = Math.min(p.hints.length, 4); p.inp = [];
+        if (good === code.length) { p.ok = true; solved++; p.score += 3; total++; }
+      }
+    }
+  });
+  g.players.forEach(p => { if (p.wrong > 0) p.wrong -= dt * (C.ptype === 'match' ? 1 : 2); });
+  if (C.ptype === 'memory' && phase === 'show' && phaseT <= 0) { showI++; phaseT = Math.max(.35, .8 - g.theme.difficulty * .15); if (showI >= seq.length) { phase = 'go'; phaseT = 4 + seq.length * 1.2; } }
+  if (C.ptype === 'push' && lvl.blocks.every(b => lvl.spots.some(s => s.c === b.c && s.r === b.r))) { total++; msg = 'Gelukt!'; return next(g); }
+  const allOk = g.players.every(p => p.ok), anyOk = g.players.some(p => p.ok);
+  if (phase === 'go' && (allOk || phaseT <= 0 || (C.ptype === 'riddle' && g.mode === 'pve' && anyOk))) {
+    msg = C.ptype === 'riddle' ? 'De code was ' + code.map(x => ARROW[x]).join(' ') : solved ? solved + ' van de ' + g.players.length + ' hadden het goed' : 'Niemand had het!';
+    next(g);
+  }
+}
+function finish(g) {
+  if (g.mode === 'pvp') {
+    const best = g.players.reduce((a, b) => (b.score > a.score ? b : a));
+    g.end({ winner: best.index, message: best.name + ' is de slimste met ' + best.score + ' punten!' });
+  } else g.end({ message: 'Samen ' + total + ' puzzels opgelost!' });
+}
+function draw(g, ctx) {
+  ctx.fillStyle = g.colors.background; ctx.fillRect(0, 0, g.W, g.H);
+  const cx = g.W / 2;
+  if (C.ptype === 'push') {
+    for (let r = 0; r < GHt; r++) for (let c = 0; c < GW; c++) { ctx.fillStyle = isWall(c, r) ? '#2c3550' : 'rgba(255,255,255,.07)'; ctx.fillRect(GX + c * CS, GY + r * CS, CS - 2, CS - 2); }
+    for (const s of lvl.spots) { ctx.strokeStyle = g.colors.accent; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(GX + (s.c + .5) * CS, GY + (s.r + .5) * CS, 12, 0, 7); ctx.stroke(); }
+    for (const b of lvl.blocks) { const on = lvl.spots.some(s => s.c === b.c && s.r === b.r); ctx.fillStyle = on ? '#3ddc84' : '#c98a4b'; ctx.fillRect(GX + b.c * CS + 5, GY + b.r * CS + 5, CS - 12, CS - 12); }
+    g.players.forEach((p, i) => g.drawPlayer(ctx, i, GX + p.c * CS + 6, GY + p.r * CS + 4, 36, 1));
+  } else if (C.ptype === 'memory') {
+    g.text(ctx, phase === 'show' ? 'Onthoud de reeks!' : 'Toets de reeks in met de pijlen', cx, 130, { size: 30, align: 'center' });
+    if (phase === 'show' && showI < seq.length) g.text(ctx, ARROW[seq[showI]], cx, 300, { size: 140, align: 'center', color: PAL[DIRS.indexOf(seq[showI])] });
+    else g.text(ctx, seq.length + ' pijlen', cx, 260, { size: 40, align: 'center', color: 'rgba(255,255,255,.4)' });
+  } else if (C.ptype === 'match') {
+    g.text(ctx, 'Druk de pijl met de kleur:', cx, 120, { size: 26, align: 'center' });
+    g.text(ctx, PALN[target], cx, 180, { size: 52, align: 'center', color: PAL[(target + round) % 4] });
+    DIRS.forEach((d, k) => { const x = cx + [0, 110, 0, -110][k], y = 290 + [-70, 0, 70, 0][k]; ctx.fillStyle = PAL[tiles[k]]; ctx.fillRect(x - 40, y - 32, 80, 64); g.text(ctx, ARROW[d], x, y + 14, { size: 40, align: 'center', color: '#13203a' }); });
+  } else {
+    g.text(ctx, 'Kraak de code van ' + code.length + ' pijlen', cx, 120, { size: 30, align: 'center' });
+    g.text(ctx, '● = goede pijl op de goede plek   ○ = goede pijl, verkeerde plek', cx, 156, { size: 16, align: 'center', color: 'rgba(255,255,255,.7)' });
+  }
+  if (C.ptype !== 'push') {
+    const n = g.players.length, cols = Math.min(6, n), w = Math.min(150, (g.W - 40) / cols);
+    g.players.forEach((p, i) => {
+      const x = 20 + (i % cols) * w + (g.W - 40 - cols * w) / 2, y = 390 + Math.floor(i / cols) * 75;
+      ctx.fillStyle = p.ok ? 'rgba(61,220,132,.35)' : p.wrong > 0 ? 'rgba(255,93,115,.35)' : 'rgba(255,255,255,.08)'; ctx.fillRect(x, y, w - 8, 68);
+      g.drawPlayer(ctx, i, x + 4, y + 6, 30, 1);
+      g.text(ctx, p.name, x + 38, y + 20, { size: 13 });
+      if (C.ptype === 'riddle') {
+        g.text(ctx, p.inp.map(d => ARROW[d]).join(''), x + 38, y + 40, { size: 16 });
+        if (p.hints[0]) g.text(ctx, p.hints[0].inp.map(d => ARROW[d]).join('') + ' ' + '●'.repeat(p.hints[0].good) + '○'.repeat(p.hints[0].half), x + 38, y + 60, { size: 14, color: '#ffd23f' });
+      } else if (C.ptype === 'memory') g.text(ctx, p.ok ? 'Goed!' : p.inp.map(d => ARROW[d]).join(''), x + 38, y + 44, { size: 16 });
+      else g.text(ctx, p.ok ? 'Goed!' : '', x + 38, y + 44, { size: 16 });
+    });
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, g.W, 64);
+  g.text(ctx, C.pace === 'rush' ? 'Nog ' + Math.max(0, Math.ceil(timeLeft)) + ' s' : (C.ptype === 'push' ? 'Level ' : 'Ronde ') + Math.min(round, rounds) + ' van ' + rounds, 16, 40, { size: 24 });
+  if (phase === 'go' && C.ptype !== 'push') g.text(ctx, Math.max(0, Math.ceil(phaseT)) + ' s', g.W - 16, 40, { size: 24, align: 'right' });
+  if (C.ptype === 'push') g.text(ctx, 'Duw alle blokken op de stippen. B = opnieuw', g.W - 16, 40, { size: 16, align: 'right' });
+  else if (msg) g.text(ctx, msg, cx, 40, { size: 16, align: 'center', color: '#ffd23f' });
 }
 </script>
 <script src="/socket.io/socket.io.js"></script>
@@ -595,6 +1204,9 @@ function act(pid,a){
   const p=S.players.find(p=>p.id===pid);if(!p)return;
   if(a.k==='in'){input[pid]={l:!!a.l,r:!!a.r,j:!!a.j,u:!!a.u,d:!!a.d,a:!!a.a,b:!!a.b};return}
   const q=S.qs[S.qi];if(S.step!=='q'||!q)return;
+  // Eerst kiezen (je kunt nog wisselen), dan vastzetten met "Lock in". Pas dan telt je keuze als klaar.
+  if(answered(p))return;
+  if(a.k==='lock'){if(canLock(p,q)){if(q.kind==='text'&&!p.ans[S.qi])p.ans[S.qi]=[];(p.lk=p.lk||{})[S.qi]=1}sync();return}
   if(q.kind==='text'){const cur=p.ans[S.qi]||[];
     if(a.k==='add'){const v=String(a.v).trim().slice(0,60);if(v&&cur.length<q.max&&!cur.includes(v))p.ans[S.qi]=cur.concat(v)}
     if(a.k==='del')p.ans[S.qi]=cur.filter((_,i)=>i!==+a.v)}
@@ -608,14 +1220,14 @@ function addPlayer(name,id,remote){if(S.players.length>=MAXP||S.step!=='lobby'||
 // Kleur van je account = kleur van je poppetje (op elk scherm hetzelfde)
 function applyLooks(){S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));S.players.forEach((p,i)=>{if(G.spec.characters[i])p.color=G.spec.characters[i].body})}
 function autofill(quiet){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
-  if(q.kind==='text'&&quiet&&(q.key==='ideas'||S.players.some(answered)))return; // bij de tijdslimiet: interesses alleen invullen als niemand iets typte; ideeën zijn vrijwillig
-  S.players.forEach((p,i)=>{if(answered(p))return;const v=q.kind==='text'?[(q.key==='ideas'?IDEA_SAMPLES:pool)[(i+(Math.random()*9|0))%(q.key==='ideas'?IDEA_SAMPLES.length:pool.length)]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v;
+  // bij de tijdslimiet: interesses alleen invullen als niemand iets typte; ideeën zijn vrijwillig
+  const skipText=q.kind==='text'&&quiet&&(q.key==='ideas'||S.players.some(p=>hasAns(p)));
+  S.players.forEach((p,i)=>{if(answered(p))return;(p.lk=p.lk||{})[S.qi]=1;if(hasAns(p)||skipText)return;const v=q.kind==='text'?[(q.key==='ideas'?IDEA_SAMPLES:pool)[(i+(Math.random()*9|0))%(q.key==='ideas'?IDEA_SAMPLES.length:pool.length)]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v;
     p.ans[S.qi]=v;if(q.kind==='avatar')p.color=localLook(v,p.base,'').body});if(!quiet)sync()}
 // --- Timer per vraag: 30 s (typen 45 s); heeft de meerderheid gekozen, dan nog maximaal 10 s; daarna kiest de AI willekeurig voor wie nog niet koos ---
 function startTimer(){const q=S.qs[S.qi];S.qlen=QTIME[q.kind]*1000;S.deadline=Date.now()+S.qlen;S.majAt=0;S.allAt=0}
 function tickTimer(){if(isCtl||S.step!=='q'||!S.deadline)return;const q=S.qs[S.qi],n=S.players.length,done=S.players.filter(answered).length,now=Date.now();
-  if(n&&done===n){if(q.kind==='text'){if(S.deadline-now>6000){S.deadline=now+6000;sync()}}
-    else{if(!S.allAt)S.allAt=now;if(now-S.allAt>1200)return timeUp(0)}}else S.allAt=0;
+  if(n&&done===n){if(!S.allAt)S.allAt=now;if(now-S.allAt>1200)return timeUp(0)}else S.allAt=0;
   if(done>n/2&&!S.majAt&&done<n){S.majAt=now;if(S.deadline-now>MAJ_LEFT*1000){S.deadline=now+MAJ_LEFT*1000}sync()}
   if(now>=S.deadline)timeUp(1)}
 function timeUp(late){S.deadline=0;if(late)autofill(1);nextQ()}
@@ -623,7 +1235,9 @@ let ctlDL=0;
 function showTime(){const dl=isCtl?ctlDL:S.deadline,left=Math.max(0,dl-Date.now()),sec=Math.ceil(left/1000);
   document.querySelectorAll('.tsec').forEach(e=>e.textContent=sec);document.querySelectorAll('.tbar i').forEach(e=>{e.style.width=Math.min(100,left/(S.qlen||30000)*100)+'%';e.classList.toggle('low',sec<=10)})}
 setInterval(()=>{tickTimer();if(S.step==='q')showTime()},250);
-const answered=p=>{const v=p.ans[S.qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
+const hasAns=(p,qi=S.qi)=>{const v=p.ans[qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
+const answered=p=>!!p.lk?.[S.qi];
+const canLock=(p,q)=>hasAns(p)||(q.kind==='text'&&q.key==='ideas');
 
 // --- schermen ---
 function qr(seed){const r=rng(seed),n=21;let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++){const f=(a,b)=>x>=a&&x<a+7&&y>=b&&y<b+7;const fin=f(0,0)||f(14,0)||f(0,14);
@@ -655,10 +1269,10 @@ function renderStage(){
     if(q.kind==='text'){const items=S.players.flatMap(p=>(p.ans[S.qi]||[]).map(w=>({w,p})));
       body=`<div class="cloud">${items.map(({w,p})=>{const k=q.key==='ideas'?null:themeOf(w);return `<span class="word" style="border-color:${p.color}">${esc(w)}<small>${q.key==='ideas'?'idee van '+esc(p.name):k?'herkend: '+THEMES[k].label.toLowerCase():'nieuw voor de AI'}</small></span>`}).join('')||`<p class="note">${q.key==='ideas'?'Nog geen ideeën. Typ er een op je telefoon, of sla deze vraag over.':'Nog niks getypt. Gebruik de telefoons hiernaast.'}</p>`}</div>`}
     else if(q.kind==='avatar'){body=`<div class="cards sm">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
-    else{const c=tally(q,S.qi),top=Math.max(...Object.values(c));
-      body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
+    else{const c={};q.opts.forEach(o=>c[o.v]=S.players.filter(p=>answered(p)&&p.ans[S.qi]===o.v).length);const top=Math.max(...Object.values(c));
+      body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>answered(p)&&p.ans[S.qi]===o.v);
       return `<div class="card vc ${vs.length?'hot':''} ${vs.length&&vs.length===top?'lead':''}">${ill(o.v,o.e)}<h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>
-      <p class="note">De meeste stemmen wint. Bij gelijkspel kiest de AI. Overleg dus even, dan past alles straks bij elkaar.</p>`}
+      <p class="note">Tik op je telefoon een keuze aan en druk op <b>Lock in</b> om hem vast te zetten. De meeste stemmen wint; bij gelijkspel kiest de AI. Overleg dus even, dan past alles straks bij elkaar.</p>`}
     st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van ${S.flow&&S.flow.length>3?S.flow.length:'± 8'}</small></div></div>
       <h2 class="qtitle">${esc(q.ask)}</h2>
       <div class="timer"><span class="tbar"><i></i></span><b><span class="tsec">${QTIME[q.kind]}</span> s</b><span>${S.majAt?'De meeste spelers zijn klaar. Nog even!':'Wie niet op tijd kiest, krijgt een willekeurige keuze.'}</span><button class="sec" id="more">+15 s</button></div>${body}
@@ -760,15 +1374,16 @@ function goalText(){const c=S.cfg,pvp=c.mode==='pvp',gt=goalType(),sp=G.spec;
 function phoneHTML(p){
   let body='';const q=S.qs[S.qi];
   if(S.step==='lobby')body=`<p>Je zit in kamer ${S.room}. Wacht tot iedereen er is.</p>`;
-  else if(S.step==='q'&&q){const v=p.ans[S.qi];
+  else if(S.step==='q'&&q){const v=p.ans[S.qi],lk=answered(p);
     if(q.kind==='text'){const list=v||[];
       body=`<p>${esc(q.ask)} ${esc(q.hint||'Typ maximaal '+q.max+' dingen.')}</p>
       <div class="chips">${list.map((w,i)=>`<button class="chip on" data-pid="${p.id}" data-del="${i}" aria-label="Verwijder ${esc(w)}">${esc(w)} ✕</button>`).join('')}</div>
       ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="60" placeholder="${esc(q.ph||'Bijv. Lord of the Rings')}" aria-label="${q.key==='ideas'?'Idee':'Interesse'}"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
     else if(q.kind==='avatar')body=`<p>${esc(q.ask)} Beschrijf het in een paar woorden.</p><canvas class="av" data-pid="${p.id}" width="120" height="120" style="align-self:center"></canvas>${v?`<p>"${esc(v)}"</p>`:''}<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="80" placeholder="Bijv. een groene draak met een kroon" aria-label="Omschrijving van je poppetje"><button class="pri">${v?'Wijzig':'Klaar'}</button></form>`;
-    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v,o.e)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
+    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" ${lk?'disabled':''} data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v,o.e)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
     body=`<div class="ptime"><span class="tbar"><i></i></span><b><span class="tsec"></span> s</b></div>`+body;
-    if(answered(p)&&q.kind==='vote')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
+    if(lk)body=`<div class="ptime"><span class="tbar"><i></i></span><b><span class="tsec"></span> s</b></div><p class="locked">✓ Vastgezet${q.kind==='vote'?': <b>'+esc(q.opts.find(o=>o.v===v)?.t||'')+'</b>':''}. Wacht op de rest.</p>`+(q.kind==='vote'?q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" disabled>${ill(o.v,o.e)}<span><b>${esc(o.t)}</b></span></button>`).join(''):'');
+    else body+=`<button class="pri lockin" data-pid="${p.id}" data-lock="1" ${canLock(p,q)?'':'disabled'}>${q.kind==='vote'?(v!=null?'Lock in ✓':'Kies eerst een antwoord'):q.kind==='avatar'?(v?'Dit is mijn poppetje ✓':'Typ eerst je poppetje'):q.key==='ideas'?(hasAns(p)?'Klaar ✓':'Geen idee, ik ben klaar ✓'):(hasAns(p)?'Klaar ✓':'Typ eerst iets')}</button>`;}
   else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
   else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. ${(S.ctl?KEYTXT2:KEYTXT)[S.players.indexOf(p)]?' Toetsen: '+(S.ctl?KEYTXT2:KEYTXT)[S.players.indexOf(p)]:''}</p>${padHTML(p)}`;
   return `<div class="phone ${S.step==='lobby'?'mini':''}"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
@@ -796,6 +1411,7 @@ function sync(){renderStage();renderPhones();paintAvatars();if(S.step==='q')show
 // telefoon-knoppen
 const phones=$('phones');
 phones.addEventListener('click',e=>{const b=e.target.closest('[data-pid][data-v]');if(b)act(b.dataset.pid,{k:'x',v:b.dataset.v});
+  const l=e.target.closest('[data-pid][data-lock]');if(l&&!l.disabled)act(l.dataset.pid,{k:'lock'});
   const d=e.target.closest('[data-pid][data-del]');if(d)act(d.dataset.pid,{k:'del',v:d.dataset.del})});
 phones.addEventListener('submit',e=>{const f=e.target.closest('form.tf');if(!f)return;e.preventDefault();const i=f.querySelector('input'),v=i.value.trim();if(v){i.value='';act(f.dataset.pid,{k:'add',v})}});
 const held={};
@@ -858,7 +1474,8 @@ function gameInfo(spec,test){const m=S.mix||{},A=m.A||THEMES.fantasy,B=m.B||A;
   const looks=S.players.map((p,i)=>spec.characters?.[i]||localLook(p.ans?.[1],p.base||p.color,''));
   return {test:!!test,seed:S.cfg?.seed||1,mode:S.cfg?.mode||'pve',size:SIZE,looks,colors:spec.colors,
     players:S.players.map((p,i)=>({name:p.name,color:looks[i].body,accent:looks[i].accent,character:looks[i].name||''})),
-    theme:{interests:m.words||[],ideas:m.ideas||[],genre:m.genre||'',world:A.world,label:A.label,item:B.item,items:B.items,enemy:A.enemy,mood:m.look||'',difficulty:+m.diff||0}}}
+    theme:{interests:m.words||[],ideas:m.ideas||[],genre:m.genre||'',world:A.world,label:A.label,item:B.item,items:B.items,enemy:A.enemy,mood:m.look||'',difficulty:+m.diff||0,
+      choices:Object.fromEntries((S.flow||[]).filter(k=>findP(k)&&m[k]!=null).map(k=>[k,String(m[k])]))}}}
 const SBS=new Set();
 addEventListener('message',e=>{for(const f of SBS)if(f.contentWindow===e.source&&e.data&&e.data.aigb){f._onmsg?.(e.data);return}});
 function makeSandbox(code,info,host){const f=document.createElement('iframe');f.className='sb';f.setAttribute('sandbox','allow-scripts');f.title='Spel';f.srcdoc=harnessHTML(code,info);SBS.add(f);host.append(f);return f}
@@ -892,14 +1509,32 @@ async function buildCode(req,status){const tries=[];
     const f=await post('/api/fix-code',{spec,problem:tr.error},300000);if(!f.ok)return {ok:false,reason:f.reason,tries};
     spec=normCode(f.spec,spec);source=f.source||source}}
 function exampleCode(id){return (document.getElementById('ex-'+id)?.textContent||'').trim()}
-// Reserve als Claude er niet is of het niet lukt: een platformspel (versie 1) of een voorbeeldspel in jullie thema
-function fallbackGame(reason,tries){const m=S.mix,A=m.A,B=m.B,genre=m.genre==='surprise'?['platform','cards','maze'][Math.random()*3|0]:m.genre;
+// Reserve als Claude er niet is of het niet lukt: per soort spel een voorbeeldspel dat de keuzes van de groep gebruikt
+function fallbackGame(reason,tries){const m=S.mix,A=m.A,B=m.B,pvp=m.mode==='pvp';
+  let genre=m.genre;
+  if(genre==='surprise')genre=m.view2==='side'?'platform':m.tempo==='think'?'puzzle':m.tempo==='funny'?['sport','race'][Math.random()*2|0]:['race','maze','collect'][Math.random()*3|0];
   if(genre==='platform')return {spec:localSpec(),source:'trefwoorden',reason,tries};
-  const cards=genre==='cards'||(genre==='puzzle'&&m.ptype!=='push');
-  const spec=normCode({title:cards?`Hoger of lager in ${A.world}`:`${cap(B.items)}jacht in ${A.world}`,
-    intro:cards?'Een snel kaartspel waarin iedereen tegelijk gokt.':`Ren rond, pak ${B.items} en ontwijk de ${A.enemy}.`,
-    how_to_play:cards?'Er ligt een kaart open. Druk omhoog als je denkt dat de volgende hoger is, omlaag als je denkt dat hij lager is.':`Beweeg met de pijlen. Pak zoveel mogelijk ${B.items}. Raak je de ${A.enemy}, dan verlies je punten.`,
-    controls:{dpad:'all',a:'',b:''},colors:{background:m.look==='dark'||m.view==='dark'?'#0b1030':A.sky[1],accent:B.ic},code:exampleCode(cards?'hogerlager':'muntenjacht')});
+  const lab=k=>findP(k)?.opts.find(o=>o.v===m[k])?.t||'';
+  const ex={
+    race:()=>({id:'race',title:`${{car:'Kartrace',foot:'Rensprint',fly:'Luchtrace',mount:'Ruiterrace'}[m.vehicle]||'Race'} door ${A.world}`,
+      intro:m.track==='endless'?`Blijf zo lang mogelijk heel tussen de obstakels.`:m.track==='point'?`Race van start naar finish door ${A.world}.`:`Drie rondjes over het circuit${pvp?'':', samen tegen de '+A.enemy}.`,
+      how:(m.vehicle==='car'||m.vehicle==='mount'?'Stuur met links en rechts, geef gas met omhoog, rem met omlaag.':'Beweeg met de pijlen; naast de baan ga je langzamer.')+(m.hazard==='items'?' Rij door een ?-doos: met A gebruik je turbo, met B laat je slijm achter.':m.hazard==='obstacles'?' Pas op voor de pionnen!':''),
+      a:m.hazard==='items'?'Turbo':'',b:m.hazard==='items'?'Slijm':''}),
+    maze:()=>({id:'doolhof',title:`Het doolhof van ${A.world}`,
+      intro:m.mgoal==='treasure'?`Zoek zoveel mogelijk ${B.items} in het doolhof.`:m.mgoal==='escape'?`De ${A.enemy} jagen op jullie. Vind de uitgang!`:'Vind de uitgang van het doolhof.',
+      how:'Loop met de pijlen door de gangen.'+(m.view==='dark'?' Je ziet alleen wat dichtbij is.':'')+(m.shift==='moving'?' Elke 8 seconden schuiven er muren.':'')+(m.mgoal==='escape'?' Word je gepakt, dan begin je opnieuw.':''),a:'',b:''}),
+    sport:()=>({id:'balspel',title:`${lab('sport')||'Balspel'} in ${A.world}`.replace('Een gek eigen balspel','Dubbelbal'),
+      intro:`${lab('teams')}, ${m.length==='goals'?'tot 5 punten':'2 minuten'}.`,
+      how:'Loop tegen de bal om hem te raken. Met A schiet je hard.'+(m.sport==='basket'?' Door de oranje ring = 2 punten.':m.sport==='volley'?' Je blijft op je eigen helft; scoor tegen de achterwand van de ander.':m.sport==='crazy'?' Er zijn twee ballen en de doelen bewegen!':' Schiet de bal in het doel.'),a:'Schiet',b:''}),
+    puzzle:()=>({id:'puzzel',title:`${{match:'Kleurenflits',memory:'Geheugenpad',riddle:'Codekraker',push:'Blokkenduwer'}[m.ptype]||'Puzzel'} van ${A.world}`,
+      intro:m.pace==='rush'?'Los zoveel mogelijk op voordat de tijd op is.':'Rustig nadenken, ronde voor ronde.',
+      how:{match:'Er staat een kleur. Druk zo snel mogelijk de pijl met die kleur.',memory:'Onthoud de reeks pijlen en toets hem daarna in.',riddle:'Toets een code van pijlen in. ● = goede pijl op de goede plek, ○ = goede pijl op de verkeerde plek.',push:'Duw de blokken op de stippen. Met B begin je het level opnieuw.'}[m.ptype]||'',a:'',b:m.ptype==='push'?'Opnieuw':''}),
+    cards:()=>({id:'hogerlager',title:`Hoger of lager in ${A.world}`,intro:'Een snel kaartspel waarin iedereen tegelijk gokt.',how:'Er ligt een kaart open. Druk omhoog als je denkt dat de volgende hoger is, omlaag als je denkt dat hij lager is.',a:'',b:''}),
+    collect:()=>({id:'muntenjacht',title:`${cap(B.items)}jacht in ${A.world}`,intro:`Ren rond, pak ${B.items} en ontwijk de ${A.enemy}.`,how:`Beweeg met de pijlen. Pak zoveel mogelijk ${B.items}. Raak je de ${A.enemy}, dan verlies je punten.`,a:'',b:''})
+  }[genre]||(()=>({id:'muntenjacht',title:`${cap(B.items)}jacht in ${A.world}`,intro:'',how:'Beweeg met de pijlen.',a:'',b:''}));
+  const e=ex(),dark=m.look==='dark'||m.view==='dark';
+  const spec=normCode({title:e.title,intro:e.intro,how_to_play:e.how,
+    controls:{dpad:'all',a:e.a,b:e.b},colors:{background:dark?'#0b1030':genre==='race'?'#3f8f4a':A.sky[1],accent:B.ic},code:exampleCode(e.id)});
   return {kind:'code',spec,source:'voorbeeldspel',reason,tries,example:true}}
 
 // --- Speldescriptie: één formaat voor Claude en de reservegenerator ---

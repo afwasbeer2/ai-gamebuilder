@@ -6,6 +6,9 @@
 Niet alleen platformspellen, maar elk soort 2D-spel: van puzzels en races tot kaartspellen. De prompts en keuzes van de groep worden samengevoegd, en de AI programmeert daar een totaal origineel spel van.
 
 ### Wat er veranderd is
+- **Lock in**: een keuze gaat niet meer meteen door. Je tikt eerst een antwoord aan (wisselen mag) en zet het dan vast met **Lock in** (bij typvragen **Klaar**). Alleen vastgezette keuzes tellen voor de timer en de meerderheid, en alleen die zie je op het grote scherm.
+- **Reservespel per soort spel**: zonder AI (de losse preview, of de server zonder API-sleutel) werd het altijd "Hoger of lager" of "Muntenjacht", wat je ook koos. Nu is er voor elk soort spel een eigen voorbeeldspel dat de antwoorden gebruikt: **Race** (rondjes, van start naar finish of overleven; voertuig, te voet, vliegend of rijdier; obstakels of power-ups), **Doolhof** (uitgang, schatten of achtervolger; zaklamp; schuivende muren), **Balspel** (voetbal, basketbal, over het net of dubbelbal; twee teams, iedereen voor zich of samen tegen de computer; op tijd of tot 5 punten) en **Puzzel** (kleuren matchen, geheugen, codekraker of blokken duwen; rustig of tegen de klok). Platformspel gebruikt het spel uit versie 1, kaartspel "Hoger of lager". Bij "Verras ons!" kiest het reservespel op basis van het gevoel en het camerastandpunt.
+- **Keuzes in de spelcode**: elk spel krijgt de ruwe antwoorden ook als `g.theme.choices` (bijv. `{track:'laps', vehicle:'car'}`).
 - **Vragen per soort spel**: na "Wat voor soort spel wordt het?" stelt de gids alleen de vragen die voor dat soort spel nodig zijn, bijvoorbeeld bij een race "Waarmee racen jullie?" en bij een kaartspel "Spelen jullie om de beurt of tegelijk?". De sfeervraag staat alleen nog bij het platformspel. Alle antwoorden gaan als "vraag: antwoord" naar Claude. Zie [docs/vragen-per-soort-spel.md](docs/vragen-per-soort-spel.md) voor alle vragen en waarom ze er zijn.
 - **Nieuwe vragenronde**: interesses, eigen poppetje, soort spel (platform, race, puzzel, kaartspel, doolhof, balspel of "Verras ons!"), samen of tegen elkaar, de vragen van dat soort spel, een eigen idee per speler ("Wat moet er zeker in jullie spel?") en moeilijkheid. Elk antwoord heeft een eigen plaatje.
 - **Claude programmeert het spel zelf** (aanpak A uit het onderzoek). Claude krijgt een vaste speelomgeving met een kleine spel-API (`init`, `update`, `draw`, knoppen per speler, poppetjes tekenen, `g.end`) en een werkend voorbeeldspel. Het model is standaard Claude Opus 5.5 en is instelbaar met `CODE_MODEL`.
@@ -15,7 +18,7 @@ Niet alleen platformspellen, maar elk soort 2D-spel: van puzzels en races tot ka
   2. Syntaxcontrole op de server met `acorn`; bij een fout krijgt Claude die meteen terug.
   3. Lusbewaker: in elke lus zet de server een teller. Een lus die nooit stopt, geeft een duidelijke fout in plaats van een bevroren pagina.
   4. Testspeler: het spel draait eerst 5 seconden onzichtbaar met willekeurige knoppen. Bij een fout, een leeg scherm of een spel dat meteen afgelopen is, krijgt Claude de foutmelding met regelnummer terug. Maximaal 2 reparaties.
-- **Reservespel** als het niet lukt of als er geen API-sleutel is: het platformspel uit versie 1, of een van twee voorbeeldspellen in jullie thema ("Muntenjacht" en "Hoger of lager").
+- **Reservespel** als het niet lukt of als er geen API-sleutel is: een voorbeeldspel van hetzelfde soort in jullie thema (zie hierboven).
 - **Telefoonknoppen per spel**: het spel kiest zelf welke pijlen het nodig heeft en geeft knop A en B een naam (bijv. "Turbo").
 - **Aanpassen met wensen**: een wens gaat met de huidige code naar Claude, die de code aanpast; de testspeler controleert de nieuwe versie. Loopt een spel tijdens het spelen vast, dan verschijnt een knop "Laat de AI het repareren".
 - **Opslaan** werkt ook voor de nieuwe spellen (de code wordt mee opgeslagen).
@@ -31,12 +34,15 @@ Getest met een nagebootste Claude (een testserver die vaste antwoorden geeft) en
 - Een **wens** aanpassen, opslaan, laden via deellink en verwijderen.
 - **Zonder AI**: de reservespellen werken voor elk soort spel, ook in de losse preview.
 - **Vragen per soort spel**: voor alle zeven soorten spel komen de juiste vragen, ook op de telefoon, en de antwoorden komen bij Claude aan.
+- **Lock in** op een echte telefoon: kiezen, wisselen, vastzetten; na vastzetten verandert een tik niets meer en de vraag gaat pas door als iedereen vastzette.
+- **Reservespellen**: alle 4 nieuwe spellen zijn met elke combinatie van antwoorden (80 combinaties) en met 1, 2, 5 en 12 spelers 200 seconden lang automatisch gespeeld zonder fouten, en ze eindigen netjes.
 
 ### Wat (nog) niet lukt of onzeker is
 - **Nog niet getest met de echte Claude**, omdat er hier geen API-sleutel is. Hoe vaak de spellen echt werken en hoe leuk ze zijn, moet nog blijken. Onderzoek (V-GameGym, 2025) laat zien dat AI-modellen ongeveer de helft van de spellen in één keer goed maken; de testspeler en de reparaties moeten dat omhoog halen. Meet dit met `code_stats` (bijvoorbeeld 20 spellen maken en tellen).
 - **Wachten**: een spel laten programmeren duurt naar schatting 1 tot 3 minuten, en elke reparatie nog eens zo lang. Voor een klas is dat lang.
 - **Kosten**: ongeveer $0,15 tot $0,40 per spel met Claude Opus 5.5 (schatting), meer als er reparaties nodig zijn. Goedkoper kan met `CODE_MODEL=claude-sonnet-5-5`.
 - **De testspeler ziet alleen echte fouten**, niet of een spel leuk, eerlijk of te moeilijk is. Een spel kan dus "werken" maar saai of onspeelbaar zijn.
+- **Kaartspel zonder AI** is altijd "Hoger of lager"; de antwoorden over sets, bluffen of om de beurt worden alleen door Claude gebruikt.
 - **Om-de-beurt-spellen** (zoals echte kaartspellen) zijn lastiger op één groot scherm, omdat iedereen de kaarten van iedereen ziet. Er zijn geen geheime kaarten op de telefoon.
 - **Poppetjes** zijn kleine getekende figuurtjes; de AI kan ze niet in elk spel even mooi gebruiken.
 - **Platformspel**: bij "Platformspel" schrijft Claude ook de code zelf. Het oude, betrouwbare platformspel uit versie 1 is nu alleen nog het reservespel.

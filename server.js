@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import Anthropic from '@anthropic-ai/sdk';
@@ -52,17 +53,28 @@ app.post('/api/games', (req, res) => {
   const b = req.body || {};
   if (!b.spec || typeof b.spec !== 'object' || typeof b.spec.title !== 'string' || !b.cfg || typeof b.cfg !== 'object')
     return res.status(400).json({ reason: 'Geen geldig spel' });
-  const g = { code: newGameCode(), created: new Date().toISOString(), spec: b.spec, cfg: b.cfg, source: str(b.source, 40),
+  const g = { code: newGameCode(), key: crypto.randomBytes(16).toString('hex'), created: new Date().toISOString(), spec: b.spec, cfg: b.cfg, source: str(b.source, 40),
     interests: Array.isArray(b.interests) ? b.interests.slice(0, 36).map(w => str(w, 40)) : [],
     players: Array.isArray(b.players) ? b.players.slice(0, 12).map(p => ({ name: str(p?.name, 14), description: str(p?.description, 80) })) : [] };
   games.unshift(g); games = games.slice(0, 500); saveGames();
   console.log(`[games] opgeslagen: ${g.code} "${str(g.spec.title, 70)}"`);
-  res.json({ code: g.code });
+  res.json({ code: g.code, key: g.key }); // met de sleutel kan alleen de browser die opsloeg het spel verwijderen
 });
 app.get('/api/games', (req, res) => res.json(games.slice(0, 30).map(summary)));
 app.get('/api/games/:code', (req, res) => {
   const g = games.find(g => g.code === String(req.params.code).toUpperCase());
-  g ? res.json(g) : res.status(404).json({ reason: 'Geen spel gevonden met deze code' });
+  g ? res.json({ ...g, key: undefined }) : res.status(404).json({ reason: 'Geen spel gevonden met deze code' });
+});
+app.delete('/api/games/:code', (req, res) => {
+  if (rateLimited(req.ip)) return res.status(429).json({ reason: 'Te veel verzoeken, probeer het zo opnieuw' });
+  const code = String(req.params.code).toUpperCase(), g = games.find(g => g.code === code);
+  if (!g) return res.status(404).json({ reason: 'Geen spel gevonden met deze code' });
+  const key = String(req.get('x-game-key') || '');
+  if (!g.key || key.length !== g.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(g.key)))
+    return res.status(403).json({ reason: 'Alleen wie dit spel heeft opgeslagen kan het verwijderen' });
+  games = games.filter(x => x !== g); saveGames();
+  console.log(`[games] verwijderd: ${code}`);
+  res.json({ ok: true });
 });
 
 // ---------- Claude: speldescriptie maken ----------

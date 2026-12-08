@@ -113,6 +113,8 @@ svg.ill{display:block;width:100%;height:auto;border-radius:12px}
 .sw{display:block;width:56px;height:40px;border-radius:10px;flex:none}
 .gal{margin-top:28px;border-top:2px solid var(--line);padding-top:18px}.galh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px}.galh h2{font-size:24px}
 .galg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.gwrap{position:relative;display:flex}.gwrap .gcard{flex:1}.gdel{position:absolute;top:6px;right:6px;min-height:36px;width:36px;padding:0;background:rgba(10,16,32,.8)}
+.gconf{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px;border-radius:14px;background:var(--bg);border:2px solid var(--coral)}.gconf small{color:var(--mute)}.gconf button{min-height:36px;padding:4px 10px;font-size:14px}
 .gcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px;border:2px solid var(--line)}.gcard .sw{width:100%;height:54px}.gcard small{font-weight:600;color:var(--mute);font-size:12px}.gcard .gc{letter-spacing:2px;color:var(--sun)}
 .saved{display:flex;flex-direction:column;gap:6px;background:var(--bg2);border-radius:14px;padding:10px}.saved small{color:var(--mute);font-size:13px}.bigcode{font:800 30px "Baloo 2";letter-spacing:4px;color:var(--sun)}
 .phone.mini{min-height:0}.ctl-only .opt svg.ill{width:100px}
@@ -636,15 +638,28 @@ const swatch=g=>{const c=g.sky||[g.spec?.colors?.sky_top,g.spec?.colors?.sky_bot
 function savedHTML(code){return `<b>Opgeslagen!</b><span class="bigcode">${esc(code)}</span><small>${SERVER?'Deel deze link of de code. Iedereen kan het spel dan laden en spelen:':'Losse preview: dit spel staat alleen in deze browser.'}</small>${SERVER?`<input readonly value="${esc(shareUrl(code))}" aria-label="Deellink" onclick="this.select()"><button class="sec" id="copy">Kopieer link</button>`:''}`}
 async function saveGame(){if(!G)return;if(G.code)return say(`Dit spel is al opgeslagen met code ${G.code}.`);
   const body={spec:G.spec,cfg:S.cfg,source:G.source,interests:S.mix?.words||[],players:S.players.map(p=>({name:p.name,description:p.ans?.[1]||''}))};let code;
-  if(SERVER){const r=await post('/api/games',body,10000);if(!r.ok)return say('Opslaan lukte niet: '+r.reason);code=r.code}
+  if(SERVER){const r=await post('/api/games',body,10000);if(!r.ok)return say('Opslaan lukte niet: '+r.reason);code=r.code;setKey(code,r.key)}
   else{code=Array.from({length:6},()=>'BCDFGHJKLMNPQRSTVWXZ23456789'[Math.random()*28|0]).join('');const list=lsGames();list.unshift({code,created:new Date().toISOString(),...body});try{localStorage.setItem(LS,JSON.stringify(list.slice(0,30)))}catch(e){}}
   G.code=code;GALT=0;const box=$('saved');if(box){box.innerHTML=savedHTML(code);if($('copy'))$('copy').onclick=()=>{navigator.clipboard?.writeText(shareUrl(code));$('copy').textContent='Gekopieerd!'}}
   $('over')?.querySelectorAll('.save').forEach(b=>{b.textContent='Opgeslagen: '+code;b.disabled=true});
   say(`Opgeslagen! De spelcode is ${code}. Laad die code in het startscherm om dit spel nog eens te spelen.`)}
 async function fetchGames(){if(!SERVER)return lsGames();try{const r=await fetch('/api/games');return r.ok?await r.json():[]}catch(e){return []}}
+// Verwijderen: alleen spellen die in deze browser zijn opgeslagen (de server geeft daarvoor een geheime sleutel mee)
+const KS='aigb-keys',keysOf=()=>{try{return JSON.parse(localStorage.getItem(KS))||{}}catch(e){return {}}};
+function setKey(code,key){const k=keysOf();if(key)k[code]=key;else delete k[code];try{localStorage.setItem(KS,JSON.stringify(k))}catch(e){}}
+const canDelete=code=>!SERVER||!!keysOf()[code];
+async function deleteGame(code){
+  if(SERVER){try{const r=await fetch('/api/games/'+code,{method:'DELETE',headers:{'x-game-key':keysOf()[code]||''}});
+      if(!r.ok&&r.status!==404){const j=await r.json().catch(()=>({}));alertBox('Verwijderen lukte niet: '+(j.reason||r.status));return}}catch(e){alertBox('Verwijderen lukte niet: server niet bereikbaar');return}}
+  else{try{localStorage.setItem(LS,JSON.stringify(lsGames().filter(g=>g.code!==code)))}catch(e){}}
+  setKey(code,null);GAL=(GAL||[]).filter(g=>g.code!==code);if(PEND?.code===code){PEND=null;history.replaceState(null,'',location.pathname)}
+  if(G?.code===code)G.code=null;sync()}
 async function renderGallery(){if(!GAL||Date.now()-GALT>15000){GALT=Date.now();GAL=await fetchGames()}const box=$('galg');if(!box)return;
-  box.innerHTML=GAL.length?GAL.slice(0,12).map(g=>`<button class="gcard" data-code="${esc(g.code)}">${swatch(g)}<b>${esc(g.title||g.spec?.title||'')}</b><small>${esc((g.players||[]).map(p=>p.name||p).join(', '))}</small><small class="gc">${esc(g.code)}</small></button>`).join(''):'<p class="note">Nog geen opgeslagen spellen. Sla na het spelen jullie spel op, dan komt het hier.</p>';
-  box.querySelectorAll('[data-code]').forEach(b=>b.onclick=()=>loadGame(b.dataset.code))}
+  box.innerHTML=GAL.length?GAL.slice(0,12).map(g=>`<div class="gwrap"><button class="gcard" data-code="${esc(g.code)}">${swatch(g)}<b>${esc(g.title||g.spec?.title||'')}</b><small>${esc((g.players||[]).map(p=>p.name||p).join(', '))}</small><small class="gc">${esc(g.code)}</small></button>${canDelete(g.code)?`<button class="gdel" data-del-game="${esc(g.code)}" aria-label="Spel ${esc(g.code)} verwijderen" title="Verwijderen">🗑</button>`:''}</div>`).join(''):'<p class="note">Nog geen opgeslagen spellen. Sla na het spelen jullie spel op, dan komt het hier.</p>';
+  box.querySelectorAll('[data-code]').forEach(b=>b.onclick=()=>loadGame(b.dataset.code));
+  box.querySelectorAll('[data-del-game]').forEach(b=>b.onclick=()=>{const code=b.dataset.delGame,wrap=b.closest('.gwrap');
+    wrap.insertAdjacentHTML('beforeend',`<div class="gconf" role="alertdialog" aria-label="Bevestig verwijderen"><b>Spel ${esc(code)} echt verwijderen?</b><small>Dit kan niet ongedaan worden gemaakt.</small><div class="row" style="margin:0"><button class="pri" data-yes>Ja, verwijder</button><button class="sec" data-no>Nee</button></div></div>`);
+    wrap.querySelector('[data-no]').onclick=()=>wrap.querySelector('.gconf').remove();wrap.querySelector('[data-yes]').onclick=()=>deleteGame(code);wrap.querySelector('[data-no]').focus()})}
 async function loadGame(code){code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);let g=null;
   if(SERVER){try{const r=await fetch('/api/games/'+code);if(r.ok)g=await r.json()}catch(e){}}else g=lsGames().find(x=>x.code===code);
   if(!g||!g.spec){alertBox(`Geen spel gevonden met code ${code}.`);return}

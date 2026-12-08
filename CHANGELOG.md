@@ -6,7 +6,8 @@
 Niet alleen platformspellen, maar elk soort 2D-spel: van puzzels en races tot kaartspellen. De prompts en keuzes van de groep worden samengevoegd, en de AI programmeert daar een totaal origineel spel van.
 
 ### Wat er veranderd is
-- **Nieuwe vragenronde**: interesses, eigen poppetje, soort spel (platform, race, puzzel, kaartspel, doolhof, balspel of "Verras ons!"), samen of tegen elkaar, een eigen idee per speler ("Wat moet er zeker in jullie spel?"), sfeer en moeilijkheid. Elk soort spel heeft een eigen plaatje.
+- **Vragen per soort spel**: na "Wat voor soort spel wordt het?" stelt de gids alleen de vragen die voor dat soort spel nodig zijn, bijvoorbeeld bij een race "Waarmee racen jullie?" en bij een kaartspel "Spelen jullie om de beurt of tegelijk?". De sfeervraag staat alleen nog bij het platformspel. Alle antwoorden gaan als "vraag: antwoord" naar Claude. Zie [docs/vragen-per-soort-spel.md](docs/vragen-per-soort-spel.md) voor alle vragen en waarom ze er zijn.
+- **Nieuwe vragenronde**: interesses, eigen poppetje, soort spel (platform, race, puzzel, kaartspel, doolhof, balspel of "Verras ons!"), samen of tegen elkaar, de vragen van dat soort spel, een eigen idee per speler ("Wat moet er zeker in jullie spel?") en moeilijkheid. Elk antwoord heeft een eigen plaatje.
 - **Claude programmeert het spel zelf** (aanpak A uit het onderzoek). Claude krijgt een vaste speelomgeving met een kleine spel-API (`init`, `update`, `draw`, knoppen per speler, poppetjes tekenen, `g.end`) en een werkend voorbeeldspel. Het model is standaard Claude Opus 5.5 en is instelbaar met `CODE_MODEL`.
 - **Veilige zandbak**: het spel draait in een `<iframe sandbox="allow-scripts">` zonder toegang tot de pagina, cookies of internet (Content Security Policy). Het praat alleen via `postMessage`.
 - **Betrouwbaarheid, in vier lagen**:
@@ -29,6 +30,7 @@ Getest met een nagebootste Claude (een testserver die vaste antwoorden geeft) en
 - Een spel dat **niets tekent**: de testspeler ziet een leeg scherm en Claude repareert het.
 - Een **wens** aanpassen, opslaan, laden via deellink en verwijderen.
 - **Zonder AI**: de reservespellen werken voor elk soort spel, ook in de losse preview.
+- **Vragen per soort spel**: voor alle zeven soorten spel komen de juiste vragen, ook op de telefoon, en de antwoorden komen bij Claude aan.
 
 ### Wat (nog) niet lukt of onzeker is
 - **Nog niet getest met de echte Claude**, omdat er hier geen API-sleutel is. Hoe vaak de spellen echt werken en hoe leuk ze zijn, moet nog blijken. Onderzoek (V-GameGym, 2025) laat zien dat AI-modellen ongeveer de helft van de spellen in één keer goed maken; de testspeler en de reparaties moeten dat omhoog halen. Meet dit met `code_stats` (bijvoorbeeld 20 spellen maken en tellen).

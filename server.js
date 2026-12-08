@@ -201,7 +201,9 @@ function guard(req, res) {
   return true;
 }
 function readChoices(c = {}) {
-  return Object.fromEntries(['soort_spel', 'modus', 'soort', 'sfeer', 'vijanden', 'moeilijkheid'].filter(k => c[k]).map(k => [k, str(c[k], 40)]));
+  // Vraag -> gekozen antwoord. De vragen hangen af van het soort spel, dus we nemen ze generiek over (beperkt in aantal en lengte).
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
+  return Object.fromEntries(Object.entries(c).slice(0, 14).map(([k, v]) => [str(k, 70), str(v, 120)]).filter(([k, v]) => k && v));
 }
 const listText = o => Object.entries(o).map(([k, v]) => `- ${k}: ${v}`).join('\n');
 
@@ -367,7 +369,7 @@ app.post('/api/game-code', async (req, res) => {
   try {
     const out = await withSyntaxCheck(await askCode(CODE_SYSTEM, [
       `Interesses van de spelers:\n${interests.map(w => `- ${w}`).join('\n') || '- (geen)'}`,
-      `Keuzes van de groep:\n${listText(readChoices(b.choices))}${genre === 'surprise' ? '\n(Verras ons: bedenk zelf een soort spel dat nog niet bestaat.)' : ''}`,
+      `Keuzes van de groep (vraag: antwoord). Dit zijn de vragen die voor dit soort spel nodig zijn; elk antwoord MOET zichtbaar terugkomen in de regels of het uiterlijk van het spel:\n${listText(readChoices(b.choices))}${genre === 'surprise' ? '\n(Verras ons: bedenk zelf een soort spel dat nog niet bestaat.)' : ''}`,
       `Eigen ideeën van de spelers (verwerk ze in de regels):\n${ideas.map(w => `- ${w}`).join('\n') || '- (geen: verzin zelf een twist)'}`,
       `Spelers en hun poppetjes (${chars.length}):\n${chars.map(c => `- ${c.player}: ${c.description || '(niets omschreven)'}`).join('\n')}`,
     ].join('\n\n'), CodeOut, 'code'), 'code');

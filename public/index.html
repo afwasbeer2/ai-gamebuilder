@@ -352,7 +352,7 @@ const PICKS=[
  {key:'mode',ask:'Spelen jullie samen of tegen elkaar?',opts:[
   {v:'pve',t:'Samen (PvE)',d:'Eén team, samen winnen. PvE = speler tegen omgeving.'},
   {v:'pvp',t:'Tegen elkaar (PvP)',d:'Ieder voor zich. PvP = speler tegen speler.'}]},
- {key:'type',ask:'Wat voor soort spel wordt het?',opts:[
+ {key:'type',ask:'Wat is het doel van het level?',opts:[
   {v:'race',t:'Race naar de finish',d:'Snel naar de vlag.',D:(A,B,m)=>m.mode==='pvp'?'Wie is als eerste bij de vlag?':'Haal samen de vlag.'},
   {v:'collect',t:'Verzamelen',d:'Pak zoveel mogelijk spullen.',T:(A,B)=>cap(B.items)+' verzamelen',D:(A,B,m)=>m.mode==='pvp'?'Wie pakt er de meeste in 60 s?':'Samen zoveel mogelijk in 60 s.'},
   {v:'defeat',t:'Vijanden verslaan',d:'Spring op de vijanden.',T:A=>cap(A.enemy)+' verslaan',D:()=>'Spring er bovenop tot ze allemaal weg zijn.'}]},
@@ -372,7 +372,7 @@ const PICKS=[
   {v:'2',t:'Chaos',d:'Veel gaten en snelle vijanden.',D:(A,B,m)=>m.enemy==='none'?'Veel gaten en een lang level.':'Veel gaten en snelle vijanden.'}]}];
 // Plaatjes bij de keuzes, getekend in de kleuren van jullie thema (en de sfeer, zodra die gekozen is)
 const LOOKPAL={sunny:{sky:['#8fd3ff','#ffe9a8'],hill:null},dark:{sky:['#05061a','#1a1f4a'],hill:'#151a3d'},dream:{sky:['#ffd6f5','#b8a9ff'],hill:'#e0b8ff'},wild:{sky:['#ff9a5a','#6b1d1d'],hill:'#4a1d1d'}};
-function ill(v){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(COLORS),en='#3b2a4a',gid='g'+v;
+function ill(v,emo){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(COLORS),en='#3b2a4a',gid='g'+v;
   const lk=LOOKPAL[['sunny','dark','dream','wild'].includes(v)?v:S.mix.look]||{sky:A.sky,hill:null};let sky=lk.sky,hill=lk.hill||A.hill;
   const fig=(x,y,c,f=1)=>`<rect x="${x}" y="${y}" width="11" height="14" rx="4" fill="${c}"/><circle cx="${x+(f>0?7.5:3.5)}" cy="${y+5}" r="2" fill="#fff"/><circle cx="${x+(f>0?8:3)}" cy="${y+5}" r="1" fill="#13203a"/>`;
   const foe=(x,y,w=14)=>`<path d="M${x} ${y+w*.85}V${y+w/2}a${w/2} ${w/2} 0 0 1 ${w} 0V${y+w*.85}z" fill="${en}"/><circle cx="${x+w*.33}" cy="${y+w*.45}" r="${w*.12}" fill="#fff"/><circle cx="${x+w*.67}" cy="${y+w*.45}" r="${w*.12}" fill="#fff"/>`;
@@ -384,6 +384,7 @@ function ill(v){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(CO
   const tk=Object.keys(THEMES).find(k=>THEMES[k].world===A.world),bt=THEME_BACK[tk]||'hills';
   const back=c=>{let d='';for(let i=0;i<3;i++){const bx=i*45;d+=bt==='mountains'?`<path d="M${bx-10} 58L${bx+20} ${26+i*5}L${bx+50} 58z"/>`:bt==='city'?`<rect x="${bx+4}" y="${30+i*6}" width="14" height="28"/><rect x="${bx+22}" y="${38-i*3}" width="12" height="20"/>`:bt==='trees'?`<rect x="${bx+18}" y="40" width="4" height="18"/><circle cx="${bx+20}" cy="${36+i*2}" r="11"/>`:bt==='crystals'?`<path d="M${bx+8} 58L${bx+14} ${30+i*4}L${bx+20} 58zM${bx+24} 58L${bx+29} ${38-i*3}L${bx+34} 58z"/>`:bt==='waves'?`<path d="M${bx} 58V46q11-7 22 0t23 0V58z"/>`:bt==='clouds'?`<ellipse cx="${bx+20}" cy="${16+i*5}" rx="13" ry="5" fill="rgba(255,255,255,.7)"/><circle cx="${bx+22}" cy="70" r="22"/>`:`<circle cx="${bx+22}" cy="72" r="${24+i*4}"/>`}return `<g fill="${c}" opacity=".85">${d}</g>`};
   let b='';
+  if(emo)return `<svg class="ill" viewBox="0 0 120 72" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="120" height="72" fill="url(#${gid})"/>${back(hill)}<rect y="56" width="120" height="16" fill="${A.ground}"/><circle cx="60" cy="36" r="22" fill="rgba(255,255,255,.55)"/><text x="60" y="47" text-anchor="middle" font-size="30">${emo}</text></svg>`;
   switch(v){
    case 'pve':b=ground()+fig(26,42,pc[0])+fig(42,42,pc[1])+fig(58,42,pc[2])+heart(48,30)+foe(92,42);break;
    case 'pvp':b=ground()+fig(26,42,pc[0])+fig(84,42,pc[1],-1)+`<text x="60" y="48" text-anchor="middle" font-size="18" font-weight="900" fill="#ffd23f" stroke="#13203a" stroke-width="1">VS</text>`;break;
@@ -409,8 +410,84 @@ function ill(v){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(CO
   }
   return `<svg class="ill" viewBox="0 0 120 72" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="120" height="72" fill="url(#${gid})"/>${back(hill)}${b}</svg>`}
 const FB={platform:'Springen maar!',puzzle:'Hersens aan!',cards:'Schudden maar!',maze:'Niet verdwalen!',sport:'Scoren maar!',surprise:'Spannend, een verrassing!',pve:'Teamwork, top!',pvp:'Een echte strijd dus!',race:'Racen maar!',collect:'Grijpen maar!',defeat:'Tijd om te vechten!',sunny:'Zonnetje erbij!',dark:'Spannend!',dream:'Magisch!',wild:'Durven jullie wel!',walk:'Lopers, check.',fly:'Vliegende vijanden, oei.',jump:'Springers, pas op!',none:'Lekker vredig.'};
-// Volgorde van de vragen (versie 2): interesses, poppetje, soort spel, samen/tegen, eigen idee, sfeer, moeilijkheid
-const FLOW=['interests','avatar','genre','mode','ideas','look','diff'],NQ=FLOW.length;
+// Vragen per soort spel: na "Wat voor soort spel?" komen alleen de vragen die voor dat soort spel nodig zijn.
+// Elke optie kan een emoji (e) hebben voor het plaatje. T/D passen titel en ondertitel aan op thema en eerdere keuzes.
+const GENRE_Q={
+ race:[
+  {key:'track',ask:'Wat voor race wordt het?',why:'Bepaalt de baan en wanneer je klaar bent.',opts:[
+   {v:'laps',t:'Rondjes op een circuit',d:'Een paar rondes; wie het eerst klaar is, wint.',e:'🔄'},
+   {v:'point',t:'Van start naar finish',d:'Eén lange route door de wereld.',e:'🏁'},
+   {v:'endless',t:'Zo lang mogelijk overleven',d:'De baan gaat steeds sneller; wie houdt het langst vol?',e:'♾️'}]},
+  {key:'vehicle',ask:'Waarmee racen jullie?',why:'Bepaalt hoe je stuurt: draaien en gas geven, of gewoon lopen.',opts:[
+   {v:'car',t:'Voertuigen',d:'Sturen, gas geven en remmen.',e:'🏎️'},
+   {v:'foot',t:'Te voet',d:'Rennen in alle richtingen, makkelijk te besturen.',e:'🏃'},
+   {v:'fly',t:'Vliegend',d:'Zweven door de lucht, ook omhoog en omlaag.',e:'🚀'},
+   {v:'mount',t:'Op een rijdier',d:'Iets uit jullie thema om op te rijden.',e:'🐎'}]},
+  {key:'hazard',ask:'Wat gebeurt er onderweg?',why:'Bepaalt hoe spannend en eerlijk de race is.',opts:[
+   {v:'clean',t:'Gewoon racen',d:'Alleen bochten en snelheid.',e:'🛣️'},
+   {v:'obstacles',t:'Obstakels op de baan',d:D=>`Ontwijk ${D.enemy} en andere hindernissen.`,e:'🚧'},
+   {v:'items',t:'Power-ups en streken',d:'Pak items en hinder elkaar.',e:'🎁'}]}],
+ puzzle:[
+  {key:'ptype',ask:'Wat voor puzzel wordt het?',why:'Een puzzel kan van alles zijn; dit bepaalt de spelregels.',opts:[
+   {v:'match',t:'Kleuren matchen',d:'Maak rijtjes van dezelfde kleur.',e:'🟦'},
+   {v:'push',t:'Schuiven en duwen',d:'Duw blokken op de goede plek.',e:'📦'},
+   {v:'riddle',t:'Raadsels en codes',d:'Zoek aanwijzingen en kraak de code.',e:'🔐'},
+   {v:'memory',t:'Geheugen en reactie',d:'Onthoud patronen en reageer snel.',e:'🧠'}]},
+  {key:'pace',ask:'Hoeveel tijdsdruk willen jullie?',why:'Rustig nadenken en snel reageren zijn heel andere spellen.',opts:[
+   {v:'calm',t:'Rustig nadenken',d:'Ruim de tijd per puzzel.',e:'🐢'},
+   {v:'rush',t:'Tegen de klok',d:'Zoveel mogelijk puzzels voor de tijd op is.',e:'⏱️'}]}],
+ cards:[
+  {key:'cgoal',ask:'Hoe win je het kaartspel?',why:'Het doel bepaalt het hele kaartspel.',opts:[
+   {v:'high',t:'Hoogste kaart wint',d:'Elke ronde wint de sterkste kaart.',e:'🔝'},
+   {v:'sets',t:'Sets verzamelen',d:'Verzamel kaarten die bij elkaar horen.',e:'🗂️'},
+   {v:'empty',t:'Als eerste je kaarten kwijt',d:'Leg kaarten af die passen.',e:'🃏'},
+   {v:'bluff',t:'Gokken en bluffen',d:'Raad wat er komt of wat de ander doet.',e:'🎲'}]},
+  {key:'turns',ask:'Spelen jullie om de beurt of tegelijk?',why:'Op één groot scherm is tegelijk spelen sneller; om de beurt is spannender.',opts:[
+   {v:'same',t:'Iedereen tegelijk',d:'Iedereen kiest tegelijk op zijn telefoon.',e:'⚡'},
+   {v:'turns',t:'Om de beurt',d:'Het scherm laat zien wie er aan de beurt is.',e:'🔁'}]},
+  {key:'deck',ask:'Wat voor kaarten?',why:'Gewone kaarten zijn duidelijk; themakaarten maken het origineler.',opts:[
+   {v:'normal',t:'Gewone speelkaarten',d:'Getallen en kleuren die iedereen kent.',e:'🂡'},
+   {v:'theme',t:'Themakaarten met krachten',d:A=>`Kaarten uit ${A.world} met speciale effecten.`,e:'✨'}]}],
+ maze:[
+  {key:'mgoal',ask:'Wat is het doel in het doolhof?',why:'Bepaalt wanneer je wint.',opts:[
+   {v:'exit',t:'De uitgang vinden',d:'Wie (of welk team) is het eerst buiten?',e:'🚪'},
+   {v:'treasure',t:'Schatten verzamelen',d:(A,B)=>`Pak zoveel mogelijk ${B.items}.`,e:'💰'},
+   {v:'escape',t:'Ontsnappen aan een achtervolger',d:A=>`Blijf weg bij de ${A.enemy}.`,e:'👻'}]},
+  {key:'view',ask:'Hoeveel zie je van het doolhof?',why:'Alles zien is makkelijker; een zaklamp maakt het spannend.',opts:[
+   {v:'all',t:'Het hele doolhof',d:'Je ziet alle gangen.',e:'🗺️'},
+   {v:'dark',t:'Alleen met een zaklamp',d:'Je ziet alleen wat dichtbij is.',e:'🔦'}]},
+  {key:'shift',ask:'Blijft het doolhof hetzelfde?',why:'Een veranderend doolhof vraagt om samenwerken en snel denken.',opts:[
+   {v:'fixed',t:'Vast doolhof',d:'Je kunt de weg leren.',e:'🧱'},
+   {v:'moving',t:'Het verandert steeds',d:'Muren schuiven af en toe.',e:'🔀'}]}],
+ sport:[
+  {key:'sport',ask:'Wat voor balspel?',why:'Bepaalt het veld, de bal en hoe je scoort.',opts:[
+   {v:'soccer',t:'Voetbal-achtig',d:'Schiet de bal in het doel.',e:'⚽'},
+   {v:'basket',t:'Basketbal-achtig',d:'Gooi de bal in de basket.',e:'🏀'},
+   {v:'volley',t:'Over het net',d:'Houd de bal hoog, zoals volleybal.',e:'🏐'},
+   {v:'crazy',t:'Een gek eigen balspel',d:'De AI verzint een nieuwe sport.',e:'🤪'}]},
+  {key:'teams',ask:'Hoe worden de teams?',why:'Bij een balspel bepaalt dit wie tegen wie speelt.',opts:[
+   {v:'two',t:'Twee teams',d:'De groep wordt in tweeën verdeeld.',e:'🆚'},
+   {v:'ffa',t:'Iedereen voor zich',d:'Elke speler scoort voor zichzelf.',e:'🙋'},
+   {v:'coop',t:'Samen tegen de computer',d:A=>`Allemaal samen tegen de ${A.enemy}.`,e:'🤝'}]},
+  {key:'length',ask:'Hoe lang duurt een wedstrijd?',why:'Een wedstrijd moet een duidelijk einde hebben.',opts:[
+   {v:'time',t:'Op tijd',d:'Twee minuten; meeste goals wint.',e:'⏲️'},
+   {v:'goals',t:'Tot 5 punten',d:'Wie het eerst 5 punten heeft, wint.',e:'5️⃣'}]}],
+ surprise:[
+  {key:'tempo',ask:'Wat voor gevoel moet het spel geven?',why:'Bij een verrassing weet de AI zo welke kant het op moet.',opts:[
+   {v:'action',t:'Snel en druk',d:'Veel bewegen en snel reageren.',e:'⚡'},
+   {v:'think',t:'Slim en tactisch',d:'Nadenken en plannen.',e:'♟️'},
+   {v:'funny',t:'Gek en grappig',d:'Rare regels en chaos.',e:'🤡'}]},
+  {key:'view2',ask:'Hoe kijk je naar het spel?',why:'Het camerastandpunt bepaalt wat voor spel mogelijk is.',opts:[
+   {v:'side',t:'Van de zijkant',d:'Zoals een platformspel.',e:'↔️'},
+   {v:'top',t:'Van bovenaf',d:'Zoals een bordspel of race.',e:'⬇️'},
+   {v:'ai',t:'Laat de AI kiezen',d:'Helemaal verrassend.',e:'❓'}]}]};
+// Platformspel: doel, vijanden en wereld uit versie 1
+GENRE_Q.platform=['type','enemy','look'].map(k=>PICKS.find(P=>P.key===k));
+const findP=k=>PICKS.find(P=>P.key===k)||Object.values(GENRE_Q).flat().find(P=>P.key===k);
+// Volgorde: interesses, poppetje, soort spel, (samen/tegen), vragen van het soort spel, eigen idee, moeilijkheid
+const FLOW0=['interests','avatar','genre'];
+const flowFor=g=>FLOW0.concat(g==='sport'?[]:['mode'],GENRE_Q[g].map(P=>P.key),['ideas','diff']);
+const nq=()=>(S.flow||FLOW0).length;
 const IDEA_SAMPLES=['de vloer is lava','iedereen is heel klein','het regent snoep','je kunt elkaar duwen','elke 20 seconden draait alles om','er is een geheime schat'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
@@ -492,24 +569,26 @@ function reaction(m){
   if(m.b!==m.a)t+=` Door ${quote(m.hits[m.b])} kun je onderweg ${m.B.items} verzamelen.`;
   return t;
 }
-function mkQ(i,say){const P=PICKS[i],A=S.mix.A,B=S.mix.B,m=S.mix;
+function mkQ(P,say){const A=S.mix.A,B=S.mix.B,m=S.mix;
   // keuzes bouwen voort op elkaar: bij "vijanden verslaan" vervalt "geen vijanden"; titels en plaatjes volgen thema en sfeer
-  return {kind:'vote',key:P.key,ask:P.ask,say:say+' '+P.ask,opts:P.opts.filter(o=>!(P.key==='enemy'&&o.v==='none'&&m.type==='defeat')).map(o=>({v:o.v,t:o.T?o.T(A,B,m):o.t,d:o.D?o.D(A,B,m):o.d}))}}
+  return {kind:'vote',key:P.key,ask:P.ask,say:say+' '+P.ask,opts:P.opts.filter(o=>!(P.key==='enemy'&&o.v==='none'&&m.type==='defeat')).map(o=>({v:o.v,e:o.e,t:o.T?o.T(A,B,m):o.t,d:typeof o.d==='function'?o.d(A,B,m):o.D?o.D(A,B,m):o.d}))}}
 function buildQ0(){S.qs=[{kind:'text',max:3,ask:'Wat vinden jullie allemaal leuk?',say:'Hoi allemaal! Ik ben jullie AI-gids. We maken een spel over jullie. Typ op je telefoon wat je leuk vindt: een film, serie, game, sport, eten, alles mag. Bijvoorbeeld "Lord of the Rings".'}]}
 function tally(q,qi){const c={};(q.opts||[]).forEach(o=>c[o.v]=0);S.players.forEach(p=>{const v=p.ans[qi];if(v!=null&&v in c)c[v]++});return c}
 function winner(q,qi){const c=tally(q,qi);return Object.keys(c).sort((a,b)=>c[b]-c[a]||Math.random()-.5)[0]}
 function makeQ(name,say){
   if(name==='avatar')return {kind:'avatar',ask:'Hoe ziet jouw poppetje eruit?',say:say+' Nu het leukste deel: bedenk je eigen poppetje! Beschrijf op je telefoon hoe het eruitziet, bijvoorbeeld "een groene draak met een kroon". Daar speel je straks mee.'};
   if(name==='ideas')return {kind:'text',key:'ideas',max:1,ask:'Wat moet er zeker in jullie spel?',hint:'Typ één idee: een gekke regel, een voorwerp of een twist. Overslaan mag ook.',ph:'Bijv. de vloer is lava',say:say+' Nu mogen jullie zelf iets verzinnen. Wat moet er zeker in het spel? Een gekke regel, een voorwerp of een twist. De AI verwerkt alle ideeën.'};
-  return mkQ(PICKS.findIndex(P=>P.key===name),say)}
+  return mkQ(findP(name),say)}
 function nextQ(){const q=S.qs[S.qi];let say='Goed!';
-  if(S.qi===0){const words=S.players.flatMap(p=>p.ans[0]||[]);const m=matchThemes(words);
+  if(S.qi===0){const words=S.players.flatMap(p=>p.ans[0]||[]);const m=matchThemes(words);S.flow=FLOW0.slice();
     S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom,ideas:[]};say=reaction(m)}
   else if(q.kind==='avatar')say='Wat een creaties! Nu een paar keuzes over het spel zelf. Bij elke keuze wint de meerderheid, dus overleg even met elkaar.';
   else if(q.key==='ideas'){S.mix.ideas=S.players.flatMap(p=>p.ans[S.qi]||[]);say=S.mix.ideas.length?(S.mix.ideas.length===1?'Top, dat idee gaat erin!':'Top, die ideeën gaan erin!'):'Geen ideeën? Dan verzint de AI zelf iets.'}
-  else{const v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;say=FB[v]||'Goed!'}
-  if(S.qi===NQ-1)return generate();
-  S.qs.push(makeQ(FLOW[S.qi+1],say));S.qi++;startTimer();sync();
+  else{const v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;const o=q.opts.find(x=>x.v===v);
+    if(q.key==='genre'){S.flow=flowFor(v);say=`${FB[v]||'Goed!'} Nu een paar vragen die nodig zijn voor ${{platform:'een goed platformspel',race:'een goede race',puzzle:'een goede puzzel',cards:'een goed kaartspel',maze:'een goed doolhof',sport:'een goed balspel',surprise:'een goed verrassingsspel'}[v]}.`}
+    else say=FB[v]||`Gekozen: ${o.t}.`}
+  if(S.qi===nq()-1)return generate();
+  S.qs.push(makeQ(S.flow[S.qi+1],say));S.qi++;startTimer();sync();
 }
 function act(pid,a){
   if(isCtl){send({type:'act',pid,a});return}
@@ -578,17 +657,18 @@ function renderStage(){
     else if(q.kind==='avatar'){body=`<div class="cards sm">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
     else{const c=tally(q,S.qi),top=Math.max(...Object.values(c));
       body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
-      return `<div class="card vc ${vs.length?'hot':''} ${vs.length&&vs.length===top?'lead':''}">${ill(o.v)}<h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>
+      return `<div class="card vc ${vs.length?'hot':''} ${vs.length&&vs.length===top?'lead':''}">${ill(o.v,o.e)}<h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>
       <p class="note">De meeste stemmen wint. Bij gelijkspel kiest de AI. Overleg dus even, dan past alles straks bij elkaar.</p>`}
-    st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van ${NQ}</small></div></div>
+    st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van ${S.flow&&S.flow.length>3?S.flow.length:'± 8'}</small></div></div>
       <h2 class="qtitle">${esc(q.ask)}</h2>
       <div class="timer"><span class="tbar"><i></i></span><b><span class="tsec">${QTIME[q.kind]}</span> s</b><span>${S.majAt?'De meeste spelers zijn klaar. Nog even!':'Wie niet op tijd kiest, krijgt een willekeurige keuze.'}</span><button class="sec" id="more">+15 s</button></div>${body}
       <div class="row"><div class="who" aria-label="Wie heeft geantwoord">${S.players.map(p=>`<span class="dot ${answered(p)?'ok':''}" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div>
-      <button class="sec" id="auto">${q.kind!=='vote'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===NQ-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
+      <button class="sec" id="auto">${q.kind!=='vote'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===nq()-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
     $('auto').onclick=()=>autofill();$('next').onclick=()=>{S.deadline=0;nextQ()};$('more').onclick=()=>{S.deadline+=15000;S.qlen=Math.max(S.qlen,S.deadline-Date.now());showTime()};
   } else if(S.step==='gen'){
     const c=choiceLabels();
-    const lines=[`Interesses: ${S.mix.words.join(', ')||'(geen)'}`,`Soort spel: ${c.soort_spel}, ${(c.modus||'').toLowerCase()}`,
+    const gq=Object.entries(c).slice(1).map(([k,v])=>v.replace(/ \(.*$/,'')).join(', ');
+    const lines=[`Interesses: ${S.mix.words.join(', ')||'(geen)'}`,`${Object.values(c)[0]?.replace(/ \(.*$/,'')||'Spel'}: ${gq}`,
       S.mix.ideas?.length?`Jullie ideeën: ${S.mix.ideas.join(', ')}`:'Geen eigen ideeën: de AI verzint een twist',
       NET.ai?'Claude programmeert een compleet nieuw spel (JavaScript)':'Geen AI actief: er wordt een voorbeeldspel klaargezet',
       'Een testspeler probeert het spel uit en zoekt fouten'];
@@ -686,7 +766,7 @@ function phoneHTML(p){
       <div class="chips">${list.map((w,i)=>`<button class="chip on" data-pid="${p.id}" data-del="${i}" aria-label="Verwijder ${esc(w)}">${esc(w)} ✕</button>`).join('')}</div>
       ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="60" placeholder="${esc(q.ph||'Bijv. Lord of the Rings')}" aria-label="${q.key==='ideas'?'Idee':'Interesse'}"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
     else if(q.kind==='avatar')body=`<p>${esc(q.ask)} Beschrijf het in een paar woorden.</p><canvas class="av" data-pid="${p.id}" width="120" height="120" style="align-self:center"></canvas>${v?`<p>"${esc(v)}"</p>`:''}<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="80" placeholder="Bijv. een groene draak met een kroon" aria-label="Omschrijving van je poppetje"><button class="pri">${v?'Wijzig':'Klaar'}</button></form>`;
-    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
+    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v,o.e)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
     body=`<div class="ptime"><span class="tbar"><i></i></span><b><span class="tsec"></span> s</b></div>`+body;
     if(answered(p)&&q.kind==='vote')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
   else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
@@ -815,11 +895,11 @@ function exampleCode(id){return (document.getElementById('ex-'+id)?.textContent|
 // Reserve als Claude er niet is of het niet lukt: een platformspel (versie 1) of een voorbeeldspel in jullie thema
 function fallbackGame(reason,tries){const m=S.mix,A=m.A,B=m.B,genre=m.genre==='surprise'?['platform','cards','maze'][Math.random()*3|0]:m.genre;
   if(genre==='platform')return {spec:localSpec(),source:'trefwoorden',reason,tries};
-  const cards=genre==='cards'||genre==='puzzle';
+  const cards=genre==='cards'||(genre==='puzzle'&&m.ptype!=='push');
   const spec=normCode({title:cards?`Hoger of lager in ${A.world}`:`${cap(B.items)}jacht in ${A.world}`,
     intro:cards?'Een snel kaartspel waarin iedereen tegelijk gokt.':`Ren rond, pak ${B.items} en ontwijk de ${A.enemy}.`,
     how_to_play:cards?'Er ligt een kaart open. Druk omhoog als je denkt dat de volgende hoger is, omlaag als je denkt dat hij lager is.':`Beweeg met de pijlen. Pak zoveel mogelijk ${B.items}. Raak je de ${A.enemy}, dan verlies je punten.`,
-    controls:{dpad:'all',a:'',b:''},colors:{background:m.look==='dark'?'#0b1030':A.sky[1],accent:B.ic},code:exampleCode(cards?'hogerlager':'muntenjacht')});
+    controls:{dpad:'all',a:'',b:''},colors:{background:m.look==='dark'||m.view==='dark'?'#0b1030':A.sky[1],accent:B.ic},code:exampleCode(cards?'hogerlager':'muntenjacht')});
   return {kind:'code',spec,source:'voorbeeldspel',reason,tries,example:true}}
 
 // --- Speldescriptie: één formaat voor Claude en de reservegenerator ---
@@ -864,7 +944,8 @@ function normSpec(sp,base){sp=sp&&typeof sp==='object'?sp:{};
       return {player_name:bc.player_name,name:t(a.character_name??a.name,bc.name,24),body:hx(a.body_color??a.body,bc.body),accent:hx(a.accent_color??a.accent,bc.accent),
         shape:en(a.shape,LOOK.shape,bc.shape),hat:en(a.hat,LOOK.hat,bc.hat),eyes:en(a.eyes,LOOK.eyes,bc.eyes),extra:en(a.extra,LOOK.extra,bc.extra)}})};
 }
-const choiceLabels=()=>{const lab=k=>PICKS.find(P=>P.key===k)?.opts.find(o=>o.v===String(S.mix?.[k]))?.t;return {soort_spel:lab('genre'),modus:lab('mode'),sfeer:lab('look'),moeilijkheid:lab('diff')}};
+const choiceLabels=()=>{const out={};(S.flow||[]).forEach(k=>{const P=findP(k),v=S.mix?.[k];if(!P||v==null)return;const o=P.opts.find(o=>o.v===String(v));if(o)out[P.ask]=o.t+(typeof o.d==='string'?' ('+o.d.replace(/\.$/,'')+')':'')});
+  if(S.mix?.genre==='sport'&&S.mix.teams)out['Samen of tegen elkaar?']=S.mix.teams==='coop'?'Samen (PvE)':'Tegen elkaar (PvP)';return out};
 async function post(url,body,ms){try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
   const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify(body)});clearTimeout(tm);
   const j=await r.json().catch(()=>({}));return r.ok?{ok:1,...j}:{ok:0,reason:j.reason||`server gaf ${r.status}`}}
@@ -873,7 +954,8 @@ let GENSTATUS='';
 function genStatus(t){GENSTATUS=t;const el=$('genstatus');if(el)el.textContent=t}
 function generate(){
   S.step='gen';GENSTATUS='';sync();const m=S.mix;
-  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode,type:m.genre==='race'?'race':'collect',enemy:'walk',look:m.look,genre:m.genre};
+  if(m.genre==='sport')m.mode=m.teams==='coop'?'pve':'pvp';
+  S.cfg={seed:Math.random()*1e9|0,diff:m.diff,enemyMul:1,mode:m.mode||'pve',type:m.type||(m.genre==='race'?'race':'collect'),enemy:m.enemy||'walk',look:m.look||'sunny',genre:m.genre};
   const t0=performance.now(),minWait=()=>new Promise(r=>setTimeout(r,Math.max(0,2600-(performance.now()-t0))));
   (async()=>{let out;
     if(SERVER&&NET.ai){genStatus('Claude schrijft nu de code van jullie spel. Dat duurt meestal 1 tot 3 minuten.');

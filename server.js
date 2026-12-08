@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
+import fs from 'node:fs';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import Anthropic from '@anthropic-ai/sdk';
@@ -23,11 +24,46 @@ const claude = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
 const app = express();
 app.set('trust proxy', true);
-app.use(express.json({ limit: '20kb' }));
+app.use(express.json({ limit: '60kb' }));
 app.use(express.static(PUBLIC));
 // QR-link voor telefoons: /c/ABCD opent de controller voor kamer ABCD
 app.get('/c/:room', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/api/status', (req, res) => res.json({ ai: !!claude, model: claude ? MODEL : null, lastError }));
+
+// ---------- Spellen opslaan: spelcode, galerij en deellink ----------
+// Opgeslagen in data/games.json (map instelbaar met DATA_DIR). Let op: op het gratis Render-plan
+// wordt deze map gewist bij een herstart; koppel daar een schijf of database voor blijvende opslag.
+const DATA_DIR = process.env.DATA_DIR || path.join(DIR, 'data');
+const GAMES_FILE = path.join(DATA_DIR, 'games.json');
+let games = [];
+try { games = JSON.parse(fs.readFileSync(GAMES_FILE, 'utf8')); if (!Array.isArray(games)) games = []; } catch { games = []; }
+function saveGames() {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(GAMES_FILE + '.tmp', JSON.stringify(games)); fs.renameSync(GAMES_FILE + '.tmp', GAMES_FILE); }
+  catch (e) { console.error('[games] opslaan mislukt:', e.message); }
+}
+const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
+const newGameCode = () => { let c; do { c = Array.from({ length: 6 }, () => CODE_CHARS[Math.random() * CODE_CHARS.length | 0]).join(''); } while (games.some(g => g.code === c)); return c; };
+const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : '#22375e';
+const summary = g => ({ code: g.code, title: str(g.spec?.title, 70), world: str(g.spec?.world_name, 60), created: g.created,
+  players: (g.players || []).map(p => str(p?.name, 14)).slice(0, 12), sky: [hex(g.spec?.colors?.sky_top), hex(g.spec?.colors?.sky_bottom)], ground: hex(g.spec?.colors?.ground),
+  mode: g.cfg?.mode === 'pvp' ? 'pvp' : 'pve', type: ['race', 'collect', 'defeat'].includes(g.cfg?.type) ? g.cfg.type : 'race', source: str(g.source, 40) });
+app.post('/api/games', (req, res) => {
+  if (rateLimited(req.ip)) return res.status(429).json({ reason: 'Te veel verzoeken, probeer het zo opnieuw' });
+  const b = req.body || {};
+  if (!b.spec || typeof b.spec !== 'object' || typeof b.spec.title !== 'string' || !b.cfg || typeof b.cfg !== 'object')
+    return res.status(400).json({ reason: 'Geen geldig spel' });
+  const g = { code: newGameCode(), created: new Date().toISOString(), spec: b.spec, cfg: b.cfg, source: str(b.source, 40),
+    interests: Array.isArray(b.interests) ? b.interests.slice(0, 36).map(w => str(w, 40)) : [],
+    players: Array.isArray(b.players) ? b.players.slice(0, 12).map(p => ({ name: str(p?.name, 14), description: str(p?.description, 80) })) : [] };
+  games.unshift(g); games = games.slice(0, 500); saveGames();
+  console.log(`[games] opgeslagen: ${g.code} "${str(g.spec.title, 70)}"`);
+  res.json({ code: g.code });
+});
+app.get('/api/games', (req, res) => res.json(games.slice(0, 30).map(summary)));
+app.get('/api/games/:code', (req, res) => {
+  const g = games.find(g => g.code === String(req.params.code).toUpperCase());
+  g ? res.json(g) : res.status(404).json({ reason: 'Geen spel gevonden met deze code' });
+});
 
 // ---------- Claude: speldescriptie maken ----------
 // De AI bepaalt het hele spel: wereld, kleuren, achtergrond, natuurkunde, power-ups, vijandgedrag,

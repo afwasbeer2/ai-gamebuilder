@@ -97,6 +97,26 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:20px;padding:20p
 .sc{display:inline-flex;align-items:center;gap:4px;margin-left:6px}.sc .dot{width:12px;height:12px;display:inline-block}
 .src{display:inline-block;margin:0 0 10px;padding:4px 12px;border-radius:99px;font-size:14px;font-weight:800}
 .src.ai{background:#06d6a0;color:#0b2a22}.src.fb{background:#ff9f1c;color:#2a1600}
+/* timer, plaatjes bij keuzes, galerij */
+.timer,.ptime{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:-6px 0 16px;font-weight:700;color:var(--mute)}
+.timer b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums;min-width:3.2em}.timer button{min-height:34px;padding:4px 12px}
+.tbar{flex:1 1 160px;height:10px;border-radius:9px;background:var(--line);overflow:hidden}.tbar i{display:block;height:100%;background:var(--sun);transition:width .25s linear}.tbar i.low{background:var(--coral)}
+.ptime{margin:0}.ptime b{font-size:14px;color:var(--ink)}
+svg.ill{display:block;width:100%;height:auto;border-radius:12px}
+.card.vc{padding:10px 10px 12px}.card.vc h3{font-size:20px;margin-top:4px}.card.vc p{font-size:14px}
+.card.lead{box-shadow:0 0 0 3px var(--sun)}
+.cards.sm{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.cards.sm canvas.av{width:80px;height:80px}.cards.sm h3{font-size:18px}
+.opt{flex-direction:row!important;align-items:center!important;gap:10px!important}.opt svg.ill{width:66px;flex:none;border-radius:8px}.opt span{display:flex;flex-direction:column;gap:2px}
+.dot{box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.aud{display:inline-block;background:var(--sun);color:#1b1b1b;font-weight:800;border-radius:99px;padding:4px 14px;margin:12px 0 0}
+.pend{display:flex;gap:12px;align-items:center;background:var(--card);border:2px solid var(--sun);border-radius:16px;padding:10px 12px;margin:0 0 6px}.pend small{display:block;color:var(--mute)}
+.sw{display:block;width:56px;height:40px;border-radius:10px;flex:none}
+.gal{margin-top:28px;border-top:2px solid var(--line);padding-top:18px}.galh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px}.galh h2{font-size:24px}
+.galg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.gcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px;border:2px solid var(--line)}.gcard .sw{width:100%;height:54px}.gcard small{font-weight:600;color:var(--mute);font-size:12px}.gcard .gc{letter-spacing:2px;color:var(--sun)}
+.saved{display:flex;flex-direction:column;gap:6px;background:var(--bg2);border-radius:14px;padding:10px}.saved small{color:var(--mute);font-size:13px}.bigcode{font:800 30px "Baloo 2";letter-spacing:4px;color:var(--sun)}
+.phone.mini{min-height:0}.ctl-only .opt svg.ill{width:100px}
+.err{background:var(--coral);color:#fff;font-weight:800;border-radius:12px;padding:8px 12px;margin:0 0 12px}
 canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:16px}
 @media(max-width:1100px){.play{grid-template-columns:1fr}}
 @media(max-width:900px){main{grid-template-columns:1fr}.phones{flex-direction:row;overflow-x:auto;padding-bottom:8px}.phones h3{display:none}.phone{flex:none}.lobby{grid-template-columns:1fr}}
@@ -115,7 +135,8 @@ canvas.av{width:96px;height:96px;background:rgba(255,255,255,.07);border-radius:
 <script src="/socket.io/socket.io.js"></script>
 <script>
 {
-const COLORS=['#ff5d73','#3a86ff','#ffd23f','#06d6a0'];
+const COLORS=['#ff5d73','#3a86ff','#ffd23f','#06d6a0','#ff8c00','#8338ec','#ff70a6','#2ec4b6','#e63946','#90be6d','#f72585','#4cc9f0'];
+const MAXP=12,QTIME={text:45,avatar:45,vote:30},MAJ_LEFT=10;
 const KEYS=[['ArrowLeft','ArrowRight','ArrowUp'],['a','d','w'],['j','l','i'],['f','h','t']];
 const KEYTXT=['pijltjes','A D W','J L I','F H T'];
 // Bouwstenen waar de (gesimuleerde) AI uit kiest. Een echt taalmodel zou deze velden zelf invullen.
@@ -148,28 +169,61 @@ const KW={fantasy:['lord of the rings','lotr','hobbit','harry potter','draak','d
 const SAMPLES=['Lord of the Rings','pizza','Minecraft','voetbal','honden','Star Wars','festivals','Harry Potter','strand','horrorfilms'];
 const DIFF=['Rustig','Normaal','Chaos'];
 // Vaste spelkeuzes, met uitleg voor wie de termen niet kent
+// Vaste spelkeuzes. Titel en ondertitel zijn kort; T/D passen zich aan op eerdere keuzes (thema, modus, sfeer)
 const PICKS=[
  {key:'mode',ask:'Spelen jullie samen of tegen elkaar?',opts:[
-  {v:'pve',t:'Samen (PvE)',d:'Jullie zijn één team en spelen samen tegen het spel en de vijanden. PvE betekent "speler tegen omgeving".'},
-  {v:'pvp',t:'Tegen elkaar (PvP)',d:'Ieder voor zich: je strijdt tegen je vrienden om te winnen. PvP betekent "speler tegen speler".'}]},
+  {v:'pve',t:'Samen (PvE)',d:'Eén team tegen het spel. PvE = speler tegen omgeving.',D:A=>`Eén team tegen de ${A.enemy}. PvE = speler tegen omgeving.`},
+  {v:'pvp',t:'Tegen elkaar (PvP)',d:'Ieder voor zich. PvP = speler tegen speler.'}]},
  {key:'type',ask:'Wat voor soort spel wordt het?',opts:[
-  {v:'race',t:'Race naar de finish',d:'Ren en spring zo snel mogelijk naar de vlag aan het eind van het level.'},
-  {v:'collect',t:'Verzamelen',d:'Pak binnen 60 seconden zoveel mogelijk {items}. De meeste punten wint.'},
-  {v:'defeat',t:'Vijanden verslaan',d:'Spring bovenop de {enemy} om ze te verslaan. Zijn ze allemaal weg, dan is het level klaar.'}]},
+  {v:'race',t:'Race naar de finish',d:'Snel naar de vlag.',D:(A,B,m)=>m.mode==='pvp'?'Wie is als eerste bij de vlag?':'Haal samen de vlag.'},
+  {v:'collect',t:'Verzamelen',d:'Pak zoveel mogelijk spullen.',T:(A,B)=>cap(B.items)+' verzamelen',D:(A,B,m)=>m.mode==='pvp'?'Wie pakt er de meeste in 60 s?':'Samen zoveel mogelijk in 60 s.'},
+  {v:'defeat',t:'Vijanden verslaan',d:'Spring op de vijanden.',T:A=>cap(A.enemy)+' verslaan',D:()=>'Spring er bovenop tot ze allemaal weg zijn.'}]},
  {key:'look',ask:'Hoe ziet de wereld eruit?',opts:[
-  {v:'sunny',t:'Zonnig en vrolijk',d:'Overdag, met felle kleuren en een vrolijke sfeer.'},
-  {v:'dark',t:'Donker en spannend',d:'Het is nacht: sterren aan de hemel en overal schaduwen.'},
-  {v:'dream',t:'Dromerig en magisch',d:'Zachte kleuren en extra zwevende eilanden om op te springen.'},
-  {v:'wild',t:'Ruig en gevaarlijk',d:'Veel gaten en afgronden. Kijk goed waar je springt!'}]},
+  {v:'sunny',t:'Zonnig en vrolijk',d:'Overdag, felle kleuren.',D:A=>`${cap(A.world)} overdag, met felle kleuren.`},
+  {v:'dark',t:'Donker en spannend',d:'Nacht, sterren en schaduwen.',D:A=>`${cap(A.world)} bij nacht.`},
+  {v:'dream',t:'Dromerig en magisch',d:'Zachte kleuren en zwevende eilanden.'},
+  {v:'wild',t:'Ruig en gevaarlijk',d:'Veel gaten en afgronden.'}]},
  {key:'enemy',ask:'Wat voor vijanden komen erin?',opts:[
-  {v:'walk',t:'Lopers',d:'{Enemy} die heen en weer lopen. Spring erop om ze te verslaan.'},
-  {v:'fly',t:'Vliegers',d:'{Enemy} die door de lucht zweven. Lastiger te ontwijken.'},
-  {v:'jump',t:'Springers',d:'{Enemy} die steeds omhoog springen. Let goed op je timing.'},
-  {v:'none',t:'Geen vijanden',d:'Alleen jullie en het level. Lekker rustig.'}]},
+  {v:'walk',t:'Lopers',d:'Lopen heen en weer.',T:A=>'Lopende '+A.enemy},
+  {v:'fly',t:'Vliegers',d:'Zweven door de lucht.',T:A=>'Vliegende '+A.enemy},
+  {v:'jump',t:'Springers',d:'Springen steeds omhoog.',T:A=>'Springende '+A.enemy},
+  {v:'none',t:'Geen vijanden',d:'Lekker rustig.'}]},
  {key:'diff',ask:'Hoe moeilijk moet het zijn?',opts:[
-  {v:'0',t:'Rustig',d:'Weinig gaten en trage vijanden. Fijn als niet iedereen vaak gamet.'},
-  {v:'1',t:'Normaal',d:'Een beetje uitdaging, maar goed te doen.'},
-  {v:'2',t:'Chaos',d:'Veel gaten, snelle vijanden en een langer level. Voor echte gamers.'}]}];
+  {v:'0',t:'Rustig',d:'Fijn als niet iedereen vaak gamet.'},
+  {v:'1',t:'Normaal',d:'Een beetje uitdaging.'},
+  {v:'2',t:'Chaos',d:'Veel gaten en snelle vijanden.',D:(A,B,m)=>m.enemy==='none'?'Veel gaten en een lang level.':'Veel gaten en snelle vijanden.'}]}];
+// Plaatjes bij de keuzes, getekend in de kleuren van jullie thema (en de sfeer, zodra die gekozen is)
+const LOOKPAL={sunny:{sky:['#8fd3ff','#ffe9a8'],hill:null},dark:{sky:['#05061a','#1a1f4a'],hill:'#151a3d'},dream:{sky:['#ffd6f5','#b8a9ff'],hill:'#e0b8ff'},wild:{sky:['#ff9a5a','#6b1d1d'],hill:'#4a1d1d'}};
+function ill(v){const A=S.mix.A,B=S.mix.B,pc=S.players.map(p=>p.color).concat(COLORS),en='#3b2a4a',gid='g'+v;
+  const lk=LOOKPAL[['sunny','dark','dream','wild'].includes(v)?v:S.mix.look]||{sky:A.sky,hill:null};let sky=lk.sky,hill=lk.hill||A.hill;
+  const fig=(x,y,c,f=1)=>`<rect x="${x}" y="${y}" width="11" height="14" rx="4" fill="${c}"/><circle cx="${x+(f>0?7.5:3.5)}" cy="${y+5}" r="2" fill="#fff"/><circle cx="${x+(f>0?8:3)}" cy="${y+5}" r="1" fill="#13203a"/>`;
+  const foe=(x,y,w=14)=>`<path d="M${x} ${y+w*.85}V${y+w/2}a${w/2} ${w/2} 0 0 1 ${w} 0V${y+w*.85}z" fill="${en}"/><circle cx="${x+w*.33}" cy="${y+w*.45}" r="${w*.12}" fill="#fff"/><circle cx="${x+w*.67}" cy="${y+w*.45}" r="${w*.12}" fill="#fff"/>`;
+  const star=(x,y,r,c)=>`<path d="${Array.from({length:10},(_,i)=>{const a=i*Math.PI/5-Math.PI/2,q=i%2?r*.45:r;return (i?'L':'M')+(x+Math.cos(a)*q).toFixed(1)+' '+(y+Math.sin(a)*q).toFixed(1)}).join('')}z" fill="${c}"/>`;
+  const it=(x,y,r=4)=>B.shape==='star'?star(x,y,r+1,B.ic):['diamond','tri'].includes(B.shape)?`<path d="M${x} ${y-r-1}L${x+r} ${y}L${x} ${y+r+1}L${x-r} ${y}z" fill="${B.ic}"/>`:B.shape==='ring'?`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${B.ic}" stroke-width="2"/>`:`<circle cx="${x}" cy="${y}" r="${r}" fill="${B.ic}" stroke="rgba(0,0,0,.3)"/>`;
+  const heart=(x,y,c='#ff5d73')=>`<g fill="${c}"><circle cx="${x-2.6}" cy="${y}" r="3"/><circle cx="${x+2.6}" cy="${y}" r="3"/><path d="M${x-5.6} ${y+1}L${x} ${y+7}L${x+5.6} ${y+1}z"/></g>`;
+  const flag=x=>`<rect x="${x}" y="22" width="2" height="34" fill="#eee"/><path d="M${x+2} 22l13 5l-13 5z" fill="#ff5d73"/>`;
+  const ground=(gaps=[],lava)=>{let d='',x=0;for(const [gx,gw] of gaps.concat([[120,0]])){if(gx>x)d+=`<rect x="${x}" y="56" width="${gx-x}" height="16" fill="${A.ground}"/><rect x="${x}" y="56" width="${gx-x}" height="2" fill="rgba(255,255,255,.3)"/>`;if(gw&&lava)d+=`<rect x="${gx}" y="62" width="${gw}" height="10" fill="#ff8c00"/>`;x=gx+gw}return d};
+  const tk=Object.keys(THEMES).find(k=>THEMES[k].world===A.world),bt=THEME_BACK[tk]||'hills';
+  const back=c=>{let d='';for(let i=0;i<3;i++){const bx=i*45;d+=bt==='mountains'?`<path d="M${bx-10} 58L${bx+20} ${26+i*5}L${bx+50} 58z"/>`:bt==='city'?`<rect x="${bx+4}" y="${30+i*6}" width="14" height="28"/><rect x="${bx+22}" y="${38-i*3}" width="12" height="20"/>`:bt==='trees'?`<rect x="${bx+18}" y="40" width="4" height="18"/><circle cx="${bx+20}" cy="${36+i*2}" r="11"/>`:bt==='crystals'?`<path d="M${bx+8} 58L${bx+14} ${30+i*4}L${bx+20} 58zM${bx+24} 58L${bx+29} ${38-i*3}L${bx+34} 58z"/>`:bt==='waves'?`<path d="M${bx} 58V46q11-7 22 0t23 0V58z"/>`:bt==='clouds'?`<ellipse cx="${bx+20}" cy="${16+i*5}" rx="13" ry="5" fill="rgba(255,255,255,.7)"/><circle cx="${bx+22}" cy="70" r="22"/>`:`<circle cx="${bx+22}" cy="72" r="${24+i*4}"/>`}return `<g fill="${c}" opacity=".85">${d}</g>`};
+  let b='';
+  switch(v){
+   case 'pve':b=ground()+fig(26,42,pc[0])+fig(42,42,pc[1])+fig(58,42,pc[2])+heart(48,30)+foe(92,42);break;
+   case 'pvp':b=ground()+fig(26,42,pc[0])+fig(84,42,pc[1],-1)+`<text x="60" y="48" text-anchor="middle" font-size="18" font-weight="900" fill="#ffd23f" stroke="#13203a" stroke-width="1">VS</text>`;break;
+   case 'race':b=ground()+`<path d="M6 46h9M3 50h11M7 54h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`+fig(18,42,pc[0])+fig(38,42,pc[1])+flag(98);break;
+   case 'collect':b=ground()+fig(14,42,pc[0])+it(40,44)+it(55,34)+it(70,28)+it(85,34)+it(100,44);break;
+   case 'defeat':b=ground()+foe(52,40,18)+fig(55,16,pc[0])+`<path d="M48 36l-5-4M74 36l5-4M61 32v-3" stroke="#ffd23f" stroke-width="2" stroke-linecap="round"/>`;break;
+   case 'sunny':b=`<circle cx="98" cy="16" r="9" fill="#ffd23f"/><path d="M98 2v4M112 16h-4M108 6l-3 3M88 6l3 3" stroke="#ffd23f" stroke-width="2"/>`+ground()+fig(30,42,pc[0])+it(60,40);break;
+   case 'dark':b=`<circle cx="98" cy="15" r="8" fill="#f6f3ea"/><circle cx="102" cy="12" r="7" fill="${sky[0]}"/>`+[[14,10],[34,20],[58,8],[76,24],[20,30]].map(([x,y])=>`<rect x="${x}" y="${y}" width="2" height="2" fill="#fff"/>`).join('')+ground()+fig(30,42,pc[0])+foe(80,42);break;
+   case 'dream':b=`<ellipse cx="30" cy="34" rx="16" ry="4" fill="${A.ground}"/><ellipse cx="78" cy="22" rx="14" ry="4" fill="${A.ground}"/>`+star(56,12,3,'#fff')+star(100,40,3,'#fff')+ground([[44,20]])+fig(24,20,pc[0])+it(78,14);break;
+   case 'wild':b=ground([[30,18],[66,22],[98,14]],1)+fig(10,42,pc[0])+`<path d="M52 38l3-8l3 8z" fill="#e5e5e5"/>`;break;
+   case 'walk':b=ground()+foe(52,40,18)+`<path d="M44 52h-12m4-4l-4 4l4 4M78 52h12m-4-4l4 4l-4 4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`;break;
+   case 'fly':b=ground()+`<path d="M10 34q15-12 30 0t30 0t30 0" stroke="#fff" stroke-dasharray="3 3" fill="none" opacity=".7"/><ellipse cx="54" cy="18" rx="7" ry="4" fill="#fff" opacity=".85"/><ellipse cx="70" cy="18" rx="7" ry="4" fill="#fff" opacity=".85"/>`+foe(54,16,16);break;
+   case 'jump':b=ground()+`<path d="M34 56Q60 -6 86 56" stroke="#fff" stroke-dasharray="3 3" fill="none" opacity=".7"/>`+foe(52,14,16);break;
+   case 'none':b=ground()+fig(40,42,pc[0])+heart(46,32)+`<g fill="#ffd23f"><circle cx="78" cy="54" r="3"/><circle cx="92" cy="53" r="3"/><circle cx="104" cy="55" r="3"/></g>`;break;
+   case '0':case '1':case '2':{const n=+v;b=ground([[[64,10]],[[40,14],[82,14]],[[30,16],[60,18],[92,16]]][n],n===2)+fig(10,42,pc[0])+(S.mix.enemy!=='none'&&n?foe(n===2?74:60,42)+(n===2?foe(104,42,12):''):'')+
+     [0,1,2].map(k=>`<rect x="${96+k*7}" y="${16-k*4}" width="5" height="${8+k*4}" rx="1" fill="${k<=n?'#ffd23f':'rgba(255,255,255,.3)'}"/>`).join('');break}
+  }
+  return `<svg class="ill" viewBox="0 0 120 72" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="120" height="72" fill="url(#${gid})"/>${back(hill)}${b}</svg>`}
 const FB={pve:'Teamwork, top!',pvp:'Een echte strijd dus!',race:'Racen maar!',collect:'Grijpen maar!',defeat:'Tijd om te vechten!',sunny:'Zonnetje erbij!',dark:'Spannend!',dream:'Magisch!',wild:'Durven jullie wel!',walk:'Lopers, check.',fly:'Vliegende vijanden, oei.',jump:'Springers, pas op!',none:'Lekker vredig.'};
 const NQ=PICKS.length+2;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -201,7 +255,7 @@ function localLook(desc,color,name){const t=String(desc||'').toLowerCase(),words
     hat:kw(t,[['crown',['kroon','koning','prinses']],['wizard',['tovenaar','heks','magiër','hoed']],['helmet',['helm','ridder','astronaut']],['cap',['pet','skater','rapper']],['horns',['hoorn','draak','duivel','stier','viking']],['ears',['kat','poes','konijn','vos','beer','hond','muis','oren']],['bow',['strik']],['antenna',['robot','alien','antenne']]],'none'),
     eyes:kw(t,[['visor',['robot','astronaut','zonnebril']],['angry',['boos','stoer','gemeen']],['sleepy',['slaperig','moe','lui']],['big',['schattig','lief','klein','baby']]],'normal'),
     extra:kw(t,[['cape',['cape','mantel','held']],['wings',['vleugel','vlieg','engel','vogel','draak','fee']],['sword',['zwaard','ridder','krijger']],['scarf',['sjaal']],['tail',['staart','kat','poes','vos','aap']],['backpack',['rugzak','astronaut','avonturier']],['glasses',['bril','nerd','slim']]],'none')}}
-const lookOf=p=>S.looks?.[p.id]||localLook(p.ans?.[1],p.color,'');
+const lookOf=p=>S.looks?.[p.id]||localLook(p.ans?.[1],p.base||p.color,'');
 function drawChar(x,L,px,py,w,h,f,tm){const b=L.body,a=L.accent,cx=px+w/2,back=cx-f*w/2;x.save();x.lineCap='round';
   if(L.extra==='cape'){x.fillStyle=a;x.beginPath();x.moveTo(cx-f*2,py+8);x.lineTo(back-f*(8+Math.sin(tm*8)*3),py+h);x.lineTo(cx,py+h);x.fill()}
   if(L.extra==='wings'){const fl=Math.sin(tm*14)*4;x.fillStyle='rgba(255,255,255,.9)';x.strokeStyle=a;x.lineWidth=1.5;x.beginPath();x.ellipse(back-f*6,py+h*.35,10,Math.max(2,6+fl),-f*.6,0,7);x.fill();x.stroke()}
@@ -252,9 +306,9 @@ function reaction(m){
   if(m.b!==m.a)t+=` Door ${quote(m.hits[m.b])} kun je onderweg ${m.B.items} verzamelen.`;
   return t;
 }
-function mkQ(i,say){const P=PICKS[i],A=S.mix.A,B=S.mix.B;
-  const fill=s=>s.replace('{items}',B.items).replace('{enemy}',A.enemy).replace('{Enemy}',cap(A.enemy));
-  return {kind:'vote',key:P.key,ask:P.ask,say:say+' '+P.ask,opts:P.opts.filter(o=>!(P.key==='enemy'&&o.v==='none'&&S.mix.type==='defeat')).map(o=>({v:o.v,t:o.t,d:fill(o.d)}))}}
+function mkQ(i,say){const P=PICKS[i],A=S.mix.A,B=S.mix.B,m=S.mix;
+  // keuzes bouwen voort op elkaar: bij "vijanden verslaan" vervalt "geen vijanden"; titels en plaatjes volgen thema en sfeer
+  return {kind:'vote',key:P.key,ask:P.ask,say:say+' '+P.ask,opts:P.opts.filter(o=>!(P.key==='enemy'&&o.v==='none'&&m.type==='defeat')).map(o=>({v:o.v,t:o.T?o.T(A,B,m):o.t,d:o.D?o.D(A,B,m):o.d}))}}
 function buildQ0(){S.qs=[{kind:'text',max:3,ask:'Wat vinden jullie allemaal leuk?',say:'Hoi allemaal! Ik ben jullie AI-gids. We maken een spel over jullie. Typ op je telefoon wat je leuk vindt: een film, serie, game, sport, eten, alles mag. Bijvoorbeeld "Lord of the Rings".'}]}
 function tally(q,qi){const c={};(q.opts||[]).forEach(o=>c[o.v]=0);S.players.forEach(p=>{const v=p.ans[qi];if(v!=null&&v in c)c[v]++});return c}
 function winner(q,qi){const c=tally(q,qi);return Object.keys(c).sort((a,b)=>c[b]-c[a]||Math.random()-.5)[0]}
@@ -262,11 +316,11 @@ function nextQ(){
   if(S.qi===0){const words=S.players.flatMap(p=>p.ans[0]||[]);const m=matchThemes(words);
     S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom};
     S.qs.push({kind:'avatar',ask:'Hoe ziet jouw poppetje eruit?',say:reaction(m)+' Nu het leukste deel: bedenk je eigen poppetje! Beschrijf op je telefoon hoe het eruitziet, bijvoorbeeld "een groene draak met een kroon". Daar speel je straks mee.'})}
-  else if(S.qs[S.qi].kind==='avatar')S.qs.push(mkQ(0,'Wat een creaties! Nu een paar keuzes over het spel zelf.'))
+  else if(S.qs[S.qi].kind==='avatar')S.qs.push(mkQ(0,'Wat een creaties! Nu een paar keuzes over het spel zelf. Bij elke keuze wint de meerderheid, dus overleg even met elkaar.'))
   else{const q=S.qs[S.qi],v=winner(q,S.qi);S.mix[q.key]=q.key==='diff'?+v:v;
     if(S.qi===NQ-1)return generate();
     S.qs.push(mkQ(S.qi-1,FB[v]||'Goed!'))}
-  S.qi++;sync();
+  S.qi++;startTimer();sync();
 }
 function act(pid,a){
   if(isCtl){send({type:'act',pid,a});return}
@@ -276,14 +330,31 @@ function act(pid,a){
   if(q.kind==='text'){const cur=p.ans[0]||[];
     if(a.k==='add'){const v=String(a.v).trim().slice(0,40);if(v&&cur.length<q.max&&!cur.includes(v))p.ans[0]=cur.concat(v)}
     if(a.k==='del')p.ans[0]=cur.filter((_,i)=>i!==+a.v)}
-  else if(q.kind==='avatar'){if(a.k==='add'){const v=String(a.v).trim().slice(0,80);if(v)p.ans[S.qi]=v}}
+  else if(q.kind==='avatar'){if(a.k==='add'){const v=String(a.v).trim().slice(0,80);if(v){p.ans[S.qi]=v;p.color=localLook(v,p.base,'').body}}}
   else if(a.k==='x')p.ans[S.qi]=a.v;
   sync();
 }
-function addPlayer(name,id,remote){if(S.players.length>=4||S.step!=='lobby'||S.players.some(p=>p.id===id))return null;id=id||'p'+Math.random().toString(36).slice(2,8);
-  S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:COLORS[S.players.length],ans:{},remote:!!remote});sync();return id}
-function autofill(){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
-  S.players.forEach((p,i)=>{if(answered(p))return;p.ans[S.qi]=q.kind==='text'?[pool[i*2]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v});sync()}
+function addPlayer(name,id,remote){if(S.players.length>=MAXP||S.step!=='lobby'||S.players.some(p=>p.id===id))return null;id=id||'p'+Math.random().toString(36).slice(2,8);
+  const base=COLORS.find(c=>!S.players.some(p=>p.base===c))||COLORS[0];
+  S.players.push({id,name:(name||'Speler '+(S.players.length+1)).slice(0,14),color:base,base,ans:{},remote:!!remote});sync();return id}
+// Kleur van je account = kleur van je poppetje (op elk scherm hetzelfde)
+function applyLooks(){S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));S.players.forEach((p,i)=>{if(G.spec.characters[i])p.color=G.spec.characters[i].body})}
+function autofill(quiet){const q=S.qs[S.qi],pool=SAMPLES.slice().sort(()=>Math.random()-.5);
+  if(q.kind==='text'&&quiet&&S.players.some(answered))return; // bij de tijdslimiet: alleen invullen als niemand iets typte
+  S.players.forEach((p,i)=>{if(answered(p))return;const v=q.kind==='text'?[pool[i%pool.length]]:q.kind==='avatar'?AVATAR_SAMPLES[(Math.random()*AVATAR_SAMPLES.length+i)%AVATAR_SAMPLES.length|0]:q.opts[Math.random()*q.opts.length|0].v;
+    p.ans[S.qi]=v;if(q.kind==='avatar')p.color=localLook(v,p.base,'').body});if(!quiet)sync()}
+// --- Timer per vraag: 30 s (typen 45 s); heeft de meerderheid gekozen, dan nog maximaal 10 s; daarna kiest de AI willekeurig voor wie nog niet koos ---
+function startTimer(){const q=S.qs[S.qi];S.qlen=QTIME[q.kind]*1000;S.deadline=Date.now()+S.qlen;S.majAt=0;S.allAt=0}
+function tickTimer(){if(isCtl||S.step!=='q'||!S.deadline)return;const q=S.qs[S.qi],n=S.players.length,done=S.players.filter(answered).length,now=Date.now();
+  if(n&&done===n){if(q.kind==='text'){if(S.deadline-now>6000){S.deadline=now+6000;sync()}}
+    else{if(!S.allAt)S.allAt=now;if(now-S.allAt>1200)return timeUp(0)}}else S.allAt=0;
+  if(done>n/2&&!S.majAt&&done<n){S.majAt=now;if(S.deadline-now>MAJ_LEFT*1000){S.deadline=now+MAJ_LEFT*1000}sync()}
+  if(now>=S.deadline)timeUp(1)}
+function timeUp(late){S.deadline=0;if(late)autofill(1);nextQ()}
+let ctlDL=0;
+function showTime(){const dl=isCtl?ctlDL:S.deadline,left=Math.max(0,dl-Date.now()),sec=Math.ceil(left/1000);
+  document.querySelectorAll('.tsec').forEach(e=>e.textContent=sec);document.querySelectorAll('.tbar i').forEach(e=>{e.style.width=Math.min(100,left/(S.qlen||30000)*100)+'%';e.classList.toggle('low',sec<=10)})}
+setInterval(()=>{tickTimer();if(S.step==='q')showTime()},250);
 const answered=p=>{const v=p.ans[S.qi];return v!=null&&(!Array.isArray(v)||v.length>0)};
 
 // --- schermen ---
@@ -297,26 +368,35 @@ function renderStage(){
   if(S.step==='lobby'){
     st.innerHTML=`<div class="lobby"><div>
       <h1>Maak samen een spel over <span>jullie</span></h1>
-      <p>Iedereen doet mee met z'n telefoon. Vertel de AI-gids wat jullie leuk vinden, kies samen wat voor spel het wordt, en de AI bouwt een 2D-platformspel dat je meteen samen speelt.</p>
+      <p class="aud">Voor vriendengroepen en klassen: 2 tot ${MAXP} spelers maken samen één spel.</p>
+      <p>Iedereen doet mee met z'n telefoon. Vertel de AI-gids wat jullie leuk vinden, kies samen wat voor spel het wordt, en de AI bouwt een 2D-platformspel dat je meteen samen speelt. Bij elke keuze wint de meerderheid, dus overleg even: zo wordt het één spel waar iedereen zich in herkent.</p>
       <ul class="plist">${S.players.map(p=>`<li><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('')||'<li>Nog niemand in de lobby</li>'}</ul>
-      <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=4?'disabled':''}>Speler toevoegen</button></form>
-      <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>Start met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
+      <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=MAXP?'disabled':''}>Speler toevoegen</button></form>
+      ${PEND?`<div class="pend">${swatch(PEND)}<div><b>Opgeslagen spel: ${esc(PEND.spec?.title||'')}</b><small>Code ${esc(PEND.code)} · laat iedereen meedoen en start. Jullie slaan de vragen over.</small></div><button class="sec" id="unpend" aria-label="Opgeslagen spel sluiten">✕</button></div>`:''}
+      <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>${PEND?'Speel dit spel':'Start'} met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
       <p class="note">${NET.url?`Scan de QR-code met je telefoon (zelfde wifi-netwerk) of open <a href="${esc(NET.url)}" target="_blank" style="color:var(--sun)">de controller in een nieuw tabblad</a>. Je kunt hier ook gesimuleerde spelers toevoegen. AI: ${NET.ai?'Claude ('+esc(NET.model||'')+')':'trefwoorden (geen API-sleutel ingesteld)'}.`:`Losse preview: telefoons zijn hiernaast gesimuleerd. Start de server (npm start) voor echte telefoons en echte AI.`}</p>
-    </div><div class="code">${NET.qr?`<img src="${NET.qr}" alt="QR-code om mee te doen" width="132" height="132">`:qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b style="word-break:break-all">${NET.url?esc(NET.url.replace(/^https?:\/\//,'')):'ai-gamebuilder.nl'}</b><strong>${S.room}</strong><small>max. 4 spelers</small></div></div></div>`;
+    </div><div class="code">${NET.qr?`<img src="${NET.qr}" alt="QR-code om mee te doen" width="132" height="132">`:qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b style="word-break:break-all">${NET.url?esc(NET.url.replace(/^https?:\/\//,'')):'ai-gamebuilder.nl'}</b><strong>${S.room}</strong><small>${S.players.length} van ${MAXP} spelers</small></div></div></div>`;
     $('joinf').onsubmit=e=>{e.preventDefault();addPlayer($('jname').value.trim())};
-    $('start').onclick=()=>{buildQ0();S.qi=0;S.step='q';sync()};
+    $('start').onclick=()=>{if(PEND)return playSaved(PEND);buildQ0();S.qi=0;S.step='q';startTimer();sync()};
+    if($('unpend'))$('unpend').onclick=()=>{PEND=null;history.replaceState(null,'',location.pathname);sync()};
+    st.insertAdjacentHTML('beforeend',`<section class="gal"><div class="galh"><h2>Opgeslagen spellen</h2><form id="codef" class="tf"><input id="codei" maxlength="6" placeholder="Spelcode" aria-label="Spelcode" style="text-transform:uppercase"><button class="sec">Laad</button></form></div><div class="galg" id="galg"></div></section>`);
+    $('codef').onsubmit=e=>{e.preventDefault();const v=$('codei').value.trim().toUpperCase();if(v)loadGame(v)};
+    renderGallery();
   } else if(S.step==='q'){
     const q=S.qs[S.qi],all=S.players.every(answered);let body;
     if(q.kind==='text'){const items=S.players.flatMap(p=>(p.ans[0]||[]).map(w=>({w,p})));
       body=`<div class="cloud">${items.map(({w,p})=>{const k=themeOf(w);return `<span class="word" style="border-color:${p.color}">${esc(w)}<small>${k?'herkend: '+THEMES[k].label.toLowerCase():'nieuw voor de AI'}</small></span>`}).join('')||'<p class="note">Nog niks getypt. Gebruik de telefoons hiernaast.</p>'}</div>`}
-    else if(q.kind==='avatar'){body=`<div class="cards">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
-    else{body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
-      return `<div class="card ${vs.length?'hot':''}"><h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>`}
+    else if(q.kind==='avatar'){body=`<div class="cards sm">${S.players.map(p=>`<div class="card ${p.ans[S.qi]?'hot':''}"><h3><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}</h3><canvas class="av" data-pid="${p.id}" width="120" height="120"></canvas><p>${p.ans[S.qi]?'"'+esc(p.ans[S.qi])+'"':'Nog aan het bedenken…'}</p></div>`).join('')}</div><p class="note">Dit is een eerste schets. ${NET.ai?'Claude maakt er straks het echte poppetje van.':'Zonder AI wordt het poppetje gemaakt met trefwoorden zoals kleuren, kroon, cape of vleugels.'}</p>`}
+    else{const c=tally(q,S.qi),top=Math.max(...Object.values(c));
+      body=`<div class="cards">${q.opts.map(o=>{const vs=S.players.filter(p=>p.ans[S.qi]===o.v);
+      return `<div class="card vc ${vs.length?'hot':''} ${vs.length&&vs.length===top?'lead':''}">${ill(o.v)}<h3>${esc(o.t)}</h3><p>${esc(o.d)}</p><div class="who">${vs.map(p=>`<span class="dot ok" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div></div>`}).join('')}</div>
+      <p class="note">De meeste stemmen wint. Bij gelijkspel kiest de AI. Overleg dus even, dan past alles straks bij elkaar.</p>`}
     st.innerHTML=`<div class="guide">${BOT}<div class="bubble">${esc(q.say)}<small>Vraag ${S.qi+1} van ${NQ}</small></div></div>
-      <h2 class="qtitle">${esc(q.ask)}</h2>${body}
+      <h2 class="qtitle">${esc(q.ask)}</h2>
+      <div class="timer"><span class="tbar"><i></i></span><b><span class="tsec">${QTIME[q.kind]}</span> s</b><span>${S.majAt?'De meeste spelers zijn klaar. Nog even!':'Wie niet op tijd kiest, krijgt een willekeurige keuze.'}</span><button class="sec" id="more">+15 s</button></div>${body}
       <div class="row"><div class="who" aria-label="Wie heeft geantwoord">${S.players.map(p=>`<span class="dot ${answered(p)?'ok':''}" title="${esc(p.name)}" style="background:${p.color}"></span>`).join('')}</div>
       <button class="sec" id="auto">${q.kind!=='vote'?'Vul voorbeelden in':'Kies willekeurig voor de rest'}</button><button class="pri" id="next" ${all?'':'disabled'}>${S.qi===NQ-1?'Laat de AI bouwen':'Volgende vraag'}</button></div>`;
-    $('auto').onclick=autofill;$('next').onclick=nextQ;
+    $('auto').onclick=()=>autofill();$('next').onclick=()=>{S.deadline=0;nextQ()};$('more').onclick=()=>{S.deadline+=15000;S.qlen=Math.max(S.qlen,S.deadline-Date.now());showTime()};
   } else if(S.step==='gen'){
     const A=S.mix.A,B=S.mix.B,o=k=>PICKS.find(P=>P.key===k).opts.find(x=>x.v===String(S.mix[k])).t;
     const lines=[`Interesses lezen: ${S.mix.words.join(', ')}`,`Spelregels: ${o('mode')}, ${o('type').toLowerCase()}`,
@@ -326,25 +406,26 @@ function renderStage(){
     [...$('genl').children].forEach((li,i)=>setTimeout(()=>li.classList.add('on'),350*i+200));
   } else if(S.step==='play'){
     if($('cv'))return updHud();
-    const fromAI=G.source.startsWith('Claude');
+    const fromAI=G.source.startsWith('Claude')||!!G.loaded;
     st.innerHTML=`<div class="play"><div>
       <div class="hud"><h2 id="gtitle"></h2><span id="hs"></span><span id="hiw"></span><span id="htl">Tijd <b id="ht">0</b>s</span></div>
-      <p class="src ${fromAI?'ai':'fb'}" id="src">${fromAI?`Ontworpen door ${esc(G.source)}`:`Reservegenerator (trefwoorden)${G.reason?': '+esc(G.reason):''}`}</p>
+      <p class="src ${fromAI?'ai':'fb'}" id="src">${G.loaded?`Opgeslagen spel ${esc(G.loaded)} · ${esc(G.source)}`:fromAI?`Ontworpen door ${esc(G.source)}`:`Reservegenerator (trefwoorden)${G.reason?': '+esc(G.reason):''}`}</p>
       <div class="fig"><canvas id="cv" width="960" height="540"></canvas>
-        <div class="over" id="over"><div><h2 id="oh">Level gehaald!</h2><p id="otxt"></p><div class="row" style="justify-content:center"><button class="pri" id="again">Nog een keer</button><button class="sec" id="newlvl">Nieuw level</button></div></div></div></div>
+        <div class="over" id="over"><div><h2 id="oh">Level gehaald!</h2><p id="otxt"></p><div class="row" style="justify-content:center"><button class="pri" id="again">Nog een keer</button><button class="sec" id="newlvl">Nieuw level</button><button class="sec save">Spel opslaan</button></div></div></div></div>
       <p class="keys" id="keys"></p>
       </div><div class="wish"><h3>Pas aan met de AI</h3>
       <div class="chips">${['Moeilijker','Makkelijker','Hoger springen','Sneller','Meer vijanden','Nachtmodus','Tegen elkaar','Samen','Nieuw level'].map(t=>`<button class="chip" data-wish="${t}">${t}</button>`).join('')}</div>
       <form id="wf"><input id="wi" placeholder="${NET.ai?'Bijv. maak het een vulkaanwereld':'Bijv. meer ringen'}" aria-label="Wens voor de AI"><button class="pri">Vraag</button></form>
       <div class="log" id="log"></div>
+      <div class="saved" id="saved">${G.code?savedHTML(G.code):'<button class="pri save">Spel opslaan</button><small>Je krijgt een spelcode en een deellink, zodat jullie of anderen dit spel later nog eens kunnen spelen.</small>'}</div>
       <button class="sec" id="restart">Opnieuw beginnen</button>
       <details><summary>Speldescriptie (JSON)</summary><pre id="json"></pre></details>
       <p class="note" style="margin:0">${NET.ai?'Knoppen werken direct. Een getypte wens gaat naar Claude, die het spel aanpast.':'Wensen worden met trefwoorden verwerkt. Met een API-sleutel op de server doet Claude dit.'}</p></div></div>`;
-    $('again').onclick=()=>resetRun();$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
-    $('restart').onclick=()=>{S.step='lobby';S.looks=null;S.players.forEach(p=>p.ans={});G=null;sync()};
+    $('again').onclick=()=>resetRun();st.querySelectorAll('.save').forEach(b=>b.onclick=saveGame);$('newlvl').onclick=()=>say(wish('nieuw level'),'Nieuw level');
+    $('restart').onclick=()=>{S.step='lobby';S.looks=null;S.players.forEach(p=>{p.ans={};p.color=p.base});G=null;history.replaceState(null,'',location.pathname);sync()};
     st.querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>say(wish(b.dataset.wish),b.dataset.wish));
     $('wf').onsubmit=e=>{e.preventDefault();const v=$('wi').value.trim();if(v){$('wi').value='';typedWish(v)}};
-    const sp=G.spec;if(sp.intro)say(sp.intro);
+    const sp=G.spec;if(G.loaded)say(`Opgeslagen spel ${G.loaded} geladen. Iedereen speelt met een poppetje uit dat spel.`);if(sp.intro)say(sp.intro);
     say(`Klaar! Speel "${sp.title}". ${sp.goal_text?sp.goal_text+' ':''}${goalText()}`);
     const extra=[sp.physics.gravity==='low'?'lage zwaartekracht':sp.physics.gravity==='high'?'zware zwaartekracht':'',sp.physics.double_jump?'dubbele sprong':'',sp.enemy.chases?`${sp.enemy.name} die achter je aan komen`:''].filter(Boolean);
     say(`In dit level: ${sp.zones.map(z=>z.name).join(' → ')}.${extra.length?' Let op: '+extra.join(', ')+'.':''}${sp.powerups.length?' Power-ups: '+sp.powerups.map(p=>`${p.name} (${p.description.replace(/\.$/,'')})`).join(', ')+'.':''}`);
@@ -365,11 +446,12 @@ function phoneHTML(p){
       <div class="chips">${list.map((w,i)=>`<button class="chip on" data-pid="${p.id}" data-del="${i}" aria-label="Verwijder ${esc(w)}">${esc(w)} ✕</button>`).join('')}</div>
       ${list.length<q.max?`<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="40" placeholder="Bijv. Lord of the Rings" aria-label="Interesse"><button class="pri" aria-label="Toevoegen">+</button></form>`:''}`}
     else if(q.kind==='avatar')body=`<p>${esc(q.ask)} Beschrijf het in een paar woorden.</p><canvas class="av" data-pid="${p.id}" width="120" height="120" style="align-self:center"></canvas>${v?`<p>"${esc(v)}"</p>`:''}<form class="tf" data-pid="${p.id}"><input data-pid="${p.id}" maxlength="80" placeholder="Bijv. een groene draak met een kroon" aria-label="Omschrijving van je poppetje"><button class="pri">${v?'Wijzig':'Klaar'}</button></form>`;
-    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}"><b>${esc(o.t)}</b><small>${esc(o.d)}</small></button>`).join('');
+    else body=`<p>${esc(q.ask)}</p>`+q.opts.map(o=>`<button class="opt ${v===o.v?'on':''}" data-pid="${p.id}" data-v="${esc(o.v)}">${ill(o.v)}<span><b>${esc(o.t)}</b><small>${esc(o.d)}</small></span></button>`).join('');
+    body=`<div class="ptime"><span class="tbar"><i></i></span><b><span class="tsec"></span> s</b></div>`+body;
     if(answered(p)&&q.kind==='vote')body+='<p>Gekozen! Je kunt nog wisselen.</p>';}
   else if(S.step==='gen')body='<p>De AI bouwt jullie spel. Kijk naar het grote scherm!</p>';
-  else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. Toetsen: ${KEYTXT[S.players.indexOf(p)]}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
-  return `<div class="phone"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
+  else if(S.step==='play')body=`<canvas class="av" data-pid="${p.id}" width="90" height="90" style="align-self:center"></canvas><p>Je bent ${esc(p.name)}${S.looks?.[p.id]?.name?` als ${esc(S.looks[p.id].name)}`:''}. ${KEYTXT[S.players.indexOf(p)]?' Toetsen: '+KEYTXT[S.players.indexOf(p)]:''}</p><div class="pad" data-pid="${p.id}"><button data-c="l" aria-label="Links">◀</button><button data-c="r" aria-label="Rechts">▶</button><button class="jmp" data-c="j">Spring</button></div>`;
+  return `<div class="phone ${S.step==='lobby'?'mini':''}"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div>${body}</div>`;
 }
 function renderPhones(){
   const box=$('phones');
@@ -383,7 +465,7 @@ function renderPhones(){
   if(S.step==='play'&&box.querySelectorAll('.pad').length===S.players.filter(p=>!p.remote).length)return;
   box.innerHTML=`<h3>Telefoons</h3>`+(S.players.map(p=>p.remote?`<div class="phone" style="min-height:0"><div class="ph-top"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</div><p>Speelt op een echte telefoon.</p></div>`:phoneHTML(p)).join('')||'<div class="phone"><p>Voeg links een speler toe; die verschijnt hier als telefoon.</p></div>');restore();
 }
-function sync(){renderStage();renderPhones();paintAvatars();if(!isCtl)send({type:'state',S:JSON.parse(JSON.stringify(S))})}
+function sync(){renderStage();renderPhones();paintAvatars();if(S.step==='q')showTime();if(!isCtl){S.left=S.deadline?S.deadline-Date.now():0;send({type:'state',S:JSON.parse(JSON.stringify(S))})}}
 
 // telefoon-knoppen
 const phones=$('phones');
@@ -415,7 +497,7 @@ function localSpec(){const m=S.mix,A=m.A,B=m.B,r=rng(Math.random()*1e9|0),pick=a
     physics:{gravity:pick(['low','normal','normal','high']),speed:'normal',jump:'normal',double_jump:r()<.3},
     powerups:Object.keys(PU_NAME).sort(()=>r()-.5).slice(0,1+(r()*2|0)).map(k=>({kind:k,name:PU_NAME[k],description:PU_DESC[k]})),
     goal:{time_limit_seconds:60},
-    characters:S.players.map(p=>({player_name:p.name,...localLook(p.ans[1],p.color,'')})),
+    characters:S.players.map(p=>({player_name:p.name,...localLook(p.ans[1],p.base||p.color,'')})),
     zones:Array.from({length:nz},(_,i)=>({name:i===0?'Het Begin':names.filter(n=>n!=='Het Begin')[i],length:pick(['short','medium','long']),ground:i===0?'solid':pick(['solid','gaps','gaps','islands']),
       platforms:pick(['few','many','stairs','moving']),hazard:i===0?'none':pick(['none','none','spikes','lava']),enemies:r()*3|0,items:2+(r()*5|0),powerup:r()<.5}))};
 }
@@ -451,7 +533,7 @@ function generate(){
   Promise.all([ask,new Promise(r=>setTimeout(r,2600))]).then(([res])=>{
     G={spec:res.ok?normSpec(res.spec,base):base,source:res.ok?`Claude (${res.source||'AI'})`:'trefwoorden',reason:res.ok?'':res.reason};
     if(!res.ok)console.warn('AI-GameBuilder: reservegenerator gebruikt:',res.reason);
-    S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));buildLevel();S.step='play';sync();loop()});
+    applyLooks();buildLevel();S.step='play';sync();loop()});
 }
 const GY=370,VW=768,VH=432;
 function physics(){const p=G.spec.physics,g={low:.42,normal:.62,high:.82}[p.gravity],h={low:105,normal:130,high:165}[p.jump];
@@ -488,7 +570,7 @@ function buildLevel(){
 }
 function resetRun(){G.got=0;G.t0=performance.now();G.won=0;G.cam=0;G.slow=0;G.toast=null;
   G.L.items.forEach(i=>i.got=0);G.L.boxes.forEach(b=>b.got=0);G.L.enemies.forEach(e=>{e.alive=1;if(e.t==='jump'){e.y=GY-e.h;e.vy=0}});
-  G.ps=S.players.map((p,i)=>{const look=G.spec.characters?.[i]||localLook(p.ans[1],p.color,''),[w,h]=SIZE[look.shape]||SIZE.blob;return {id:p.id,color:p.color,name:p.name,look,x:60+i*40,y:GY-h,w,h,vx:0,vy:0,on:0,inv:0,safe:60+i*40,face:1,score:0,kills:0,fx:{speed:0,sj:0,mag:0,dbl:0},shield:0,jPrev:0,dj:0,plat:null}});
+  G.ps=S.players.map((p,i)=>{const look=G.spec.characters?.[i]||localLook(p.ans[1],p.color,''),[w,h]=SIZE[look.shape]||SIZE.blob;return {id:p.id,color:p.color,name:p.name,look,x:40+i*34,y:GY-h,w,h,vx:0,vy:0,on:0,inv:0,safe:40+i*34,face:1,score:0,kills:0,fx:{speed:0,sj:0,mag:0,dbl:0},shield:0,jPrev:0,dj:0,plat:null}});
   $('over')?.classList.remove('on');}
 const team=()=>G.ps.reduce((s,p)=>s+p.score,0);
 const goalType=()=>S.cfg.type==='defeat'&&!G.L.enemies.length?'race':S.cfg.type;
@@ -504,7 +586,7 @@ function step(){
   for(const pl of L.plats)if(pl.mv){pl.ph+=pl.sp;const nx=pl.x0+Math.sin(pl.ph)*pl.rng;pl.dx=nx-pl.x;pl.x=nx}
   for(const it of L.items)if(it.pl&&!it.got)it.x=it.pl.x+it.ox;
   const surf=L.segs.concat(L.plats);
-  G.ps.forEach((p,i)=>{const k=KEYS[i],inp=input[p.id]||{};
+  G.ps.forEach((p,i)=>{const k=KEYS[i]||[],inp=input[p.id]||{};
     const l=keys[k[0]]||inp.l,r=keys[k[1]]||inp.r,j=!!(keys[k[2]]||inp.j),jp=j&&!p.jPrev;p.jPrev=j;
     const spd=P.spd*(p.fx.speed?1.5:1),jv=P.jv*(p.fx.sj?1.25:1);
     p.vx=(r?1:0)-(l?1:0);if(p.vx)p.face=p.vx;p.vx*=spd;p.vy=Math.min(p.vy+P.g,15);
@@ -544,7 +626,40 @@ function updHud(){if(!G||!$('hs'))return;const sp=G.spec;$('gtitle').textContent
   $('hs').innerHTML=S.cfg.mode==='pvp'?G.ps.map(p=>`<span class="sc"><i class="dot" style="background:${p.color}"></i><b>${p.score}</b></span>`).join(' '):`Teamscore <b>${team()}</b>`;
   const gt=goalType();$('hiw').innerHTML=gt==='defeat'?`Vijanden over <b>${G.L.enemies.filter(e=>e.alive).length}</b>`:`${esc(cap(sp.collectible.plural))} <b>${G.got}/${G.total}</b>`;
   const el=(performance.now()-G.t0)/1000;if(!G.won){$('htl').innerHTML=gt==='collect'?`Nog <b>${Math.max(0,Math.ceil(sp.goal.time_limit_seconds-el))}</b>s`:`Tijd <b>${Math.floor(el)}</b>s`}
-  $('keys').textContent='Toetsenbord: '+S.players.map((p,i)=>`${p.name}: ${KEYTXT[i]}`).join(' · ')+'. Of gebruik de telefoons.'}
+  $('keys').textContent='Toetsenbord: '+S.players.slice(0,KEYS.length).map((p,i)=>`${p.name}: ${KEYTXT[i]}`).join(' · ')+(S.players.length>KEYS.length?'. De andere spelers gebruiken hun telefoon.':'. Of gebruik de telefoons.')}
+// --- Spel opslaan en opnieuw spelen: spelcode, deellink en galerij ---
+let PEND=null,GAL=null,GALT=0;
+const LS='aigb-games',lsGames=()=>{try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return []}};
+const shareUrl=code=>(NET.url?new URL(NET.url).origin:location.origin+location.pathname.replace(/[^/]*$/,''))+'/?spel='+code;
+const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'#22375e';
+const swatch=g=>{const c=g.sky||[g.spec?.colors?.sky_top,g.spec?.colors?.sky_bottom],gr=g.ground||g.spec?.colors?.ground;return `<span class="sw" style="background:linear-gradient(${okHex(c[0])},${okHex(c[1])});border-bottom:8px solid ${okHex(gr)}"></span>`};
+function savedHTML(code){return `<b>Opgeslagen!</b><span class="bigcode">${esc(code)}</span><small>${SERVER?'Deel deze link of de code. Iedereen kan het spel dan laden en spelen:':'Losse preview: dit spel staat alleen in deze browser.'}</small>${SERVER?`<input readonly value="${esc(shareUrl(code))}" aria-label="Deellink" onclick="this.select()"><button class="sec" id="copy">Kopieer link</button>`:''}`}
+async function saveGame(){if(!G)return;if(G.code)return say(`Dit spel is al opgeslagen met code ${G.code}.`);
+  const body={spec:G.spec,cfg:S.cfg,source:G.source,interests:S.mix?.words||[],players:S.players.map(p=>({name:p.name,description:p.ans?.[1]||''}))};let code;
+  if(SERVER){const r=await post('/api/games',body,10000);if(!r.ok)return say('Opslaan lukte niet: '+r.reason);code=r.code}
+  else{code=Array.from({length:6},()=>'BCDFGHJKLMNPQRSTVWXZ23456789'[Math.random()*28|0]).join('');const list=lsGames();list.unshift({code,created:new Date().toISOString(),...body});try{localStorage.setItem(LS,JSON.stringify(list.slice(0,30)))}catch(e){}}
+  G.code=code;GALT=0;const box=$('saved');if(box){box.innerHTML=savedHTML(code);if($('copy'))$('copy').onclick=()=>{navigator.clipboard?.writeText(shareUrl(code));$('copy').textContent='Gekopieerd!'}}
+  $('over')?.querySelectorAll('.save').forEach(b=>{b.textContent='Opgeslagen: '+code;b.disabled=true});
+  say(`Opgeslagen! De spelcode is ${code}. Laad die code in het startscherm om dit spel nog eens te spelen.`)}
+async function fetchGames(){if(!SERVER)return lsGames();try{const r=await fetch('/api/games');return r.ok?await r.json():[]}catch(e){return []}}
+async function renderGallery(){if(!GAL||Date.now()-GALT>15000){GALT=Date.now();GAL=await fetchGames()}const box=$('galg');if(!box)return;
+  box.innerHTML=GAL.length?GAL.slice(0,12).map(g=>`<button class="gcard" data-code="${esc(g.code)}">${swatch(g)}<b>${esc(g.title||g.spec?.title||'')}</b><small>${esc((g.players||[]).map(p=>p.name||p).join(', '))}</small><small class="gc">${esc(g.code)}</small></button>`).join(''):'<p class="note">Nog geen opgeslagen spellen. Sla na het spelen jullie spel op, dan komt het hier.</p>';
+  box.querySelectorAll('[data-code]').forEach(b=>b.onclick=()=>loadGame(b.dataset.code))}
+async function loadGame(code){code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);let g=null;
+  if(SERVER){try{const r=await fetch('/api/games/'+code);if(r.ok)g=await r.json()}catch(e){}}else g=lsGames().find(x=>x.code===code);
+  if(!g||!g.spec){alertBox(`Geen spel gevonden met code ${code}.`);return}
+  PEND=g;if(S.step!=='lobby'){S.step='lobby';G=null;S.players.forEach(p=>{p.ans={};p.color=p.base})}history.replaceState(null,'','?spel='+code);sync()}
+function alertBox(t){const st=$('stage');st.querySelector('.err')?.remove();st.insertAdjacentHTML('afterbegin',`<p class="err" role="alert">${esc(t)}</p>`)}
+function playSaved(g){const c=g.cfg||{},en=(v,l,d)=>l.includes(v)?v:d,num=(v,a,b,d)=>Number.isFinite(+v)?Math.max(a,Math.min(b,+v)):d;
+  S.cfg={seed:num(c.seed,0,1e9,1)|0,diff:num(c.diff,0,2,1)|0,enemyMul:num(c.enemyMul,0,2,1),mode:en(c.mode,['pve','pvp'],'pve'),type:en(c.type,['race','collect','defeat'],'race'),enemy:en(c.enemy,['walk','fly','jump','none'],'walk'),look:String(c.look||'')};
+  S.mix={A:THEMES.fantasy,B:THEMES.fantasy,words:Array.isArray(g.interests)?g.interests:[],main:'spel',mode:S.cfg.mode,type:S.cfg.type,look:S.cfg.look,enemy:S.cfg.enemy,diff:S.cfg.diff};
+  S.players.forEach(p=>{p.ans={};p.color=p.base});
+  const saved=Array.isArray(g.spec.characters)?g.spec.characters.filter(x=>x&&typeof x==='object'):[];
+  // zelfde groep: iedereen krijgt zijn eigen poppetje terug (op naam); nieuwe spelers krijgen een poppetje uit het spel
+  const mine=S.players.map(p=>saved.find(x=>x.player_name===p.name)),free=saved.filter(x=>!mine.includes(x));let k=0;
+  const chars=mine.map(x=>x||(free.length?free[k++%free.length]:saved[k++%Math.max(1,saved.length)])||{});
+  G={spec:normSpec({...g.spec,characters:chars},localSpec()),source:String(g.source||'trefwoorden').slice(0,40),reason:'',loaded:g.code,code:g.code};
+  PEND=null;S.step='play';applyLooks();buildLevel();sync();loop()}
 function showJson(){const j=$('json');if(j&&G)j.textContent=JSON.stringify({bron:G.source,...(G.reason?{reden_reserve:G.reason}:{}),keuzes:choiceLabels(),interesses:S.mix.words,ontwerp:G.spec},null,2)}
 // --- tekenen ---
 function shape(x,s,y,r,col){x.fillStyle=col;x.beginPath();
@@ -601,7 +716,7 @@ async function typedWish(v){
   if(!(SERVER&&NET.ai))return say(wish(v)+' (zonder AI, met trefwoorden)',v);
   const el=say('Claude denkt na…',v);
   const res=await post('/api/wish',{wish:v,spec:G.spec,choices:choiceLabels()},45000);
-  if(res.ok&&res.spec){G.spec=normSpec(res.spec,G.spec);G.source=`Claude (${res.source||'AI'})`;S.looks=Object.fromEntries(S.players.map((p,i)=>[p.id,G.spec.characters[i]]));buildLevel();sync();updHud();showJson();el.textContent=res.reply||'Aangepast!'}
+  if(res.ok&&res.spec){G.spec=normSpec(res.spec,G.spec);G.source=`Claude (${res.source||'AI'})`;applyLooks();buildLevel();sync();updHud();showJson();el.textContent=res.reply||'Aangepast!'}
   else{console.warn('AI-GameBuilder: wens via trefwoorden:',res.reason);el.textContent=`Claude kon dit niet (${res.reason}). Met trefwoorden: ${wish(v)}`}
 }
 function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has=(...w)=>w.some(x=>t.includes(x)),up=(v,l)=>l[Math.min(l.length-1,l.indexOf(v)+1)],down=(v,l)=>l[Math.max(0,l.indexOf(v)-1)];
@@ -628,16 +743,18 @@ function wish(raw){const t=raw.toLowerCase(),c=S.cfg,sp=G.spec,ph=sp.physics,has
 
 // --- echte controllers via BroadcastChannel (werkt lokaal tussen tabbladen) ---
 function onMsg(m){if(!m)return;
-  if(isCtl){if(m.type==='state'){S=m.S;renderPhones();paintAvatars()}return}
+  if(isCtl){if(m.type==='state'){S=m.S;ctlDL=S.left?Date.now()+S.left:0;renderPhones();paintAvatars();if(S.step==='q')showTime()}return}
   if(m.type==='join'){addPlayer(m.name,m.id,true)}else if(m.type==='act'){if(m.a.k==='in')input[m.pid]=m.a;else act(m.pid,m.a)}else if(m.type==='hello')sync()}
 if(chan)chan.onmessage=({data})=>onMsg(data);
 if(sock){sock.on('msg',onMsg);
   sock.on('connect',()=>{
-    if(!isCtl)sock.emit('host:create',S.room,r=>{S.room=r.code;NET={url:r.url,qr:r.qr,ai:r.ai,model:r.model};sync()});
+    if(!isCtl)sock.emit('host:create',S.room,r=>{S.room=r.code;NET={url:r.url,qr:r.qr,ai:r.ai,model:r.model};sync();if(SPEL&&!PEND&&S.step==='lobby')loadGame(SPEL)});
     else if(pathRoom)sock.emit('ctl:join',pathRoom,r=>{if(r.ok)send({type:'hello'});else $('phones').innerHTML='<div class="phone"><h2>Kamer niet gevonden</h2><p>Controleer de code of scan de QR-code opnieuw.</p></div>'})});
   sock.on('room:closed',()=>{if(isCtl)$('phones').innerHTML='<div class="phone"><h2>Het spel is gestopt</h2><p>Het grote scherm is gesloten.</p></div>'})}
 if(isCtl){document.body.classList.add('ctl-only');if(!sock)send({type:'hello'})}
+const SPEL=new URLSearchParams(location.search).get('spel');
 if(!isCtl)renderStage();renderPhones();
+if(!isCtl&&!SERVER&&SPEL)loadGame(SPEL);
 }
 </script>
 </body>

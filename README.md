@@ -22,6 +22,14 @@ Schoolproject: een webapp waarmee een groep samen een compleet nieuw 2D-spel maa
    - lukt het niet, of is er geen AI (zoals in de losse preview), dan krijg je een reservespel van hetzelfde soort: een platformspel (versie 1), race, doolhof, balspel, puzzel of kaartspel. Die reservespellen gebruiken jullie antwoorden, bijvoorbeeld rondjes of van start naar finish, een zaklamp in het doolhof of twee teams.
 6. **Spelen en aanpassen**: de telefoons worden controllers, met de knoppen die het spel nodig heeft (pijlen, en knop A en B met een eigen naam, zoals "Turbo"). Een wens, zoals "voeg een bonusronde toe", gaat naar Claude, die de code aanpast; de testspeler controleert de nieuwe versie voordat die start.
 
+### Handmatige modus: gratis testen met claude.ai (versie 3)
+Zonder API-sleutel (bijvoorbeeld in de losse preview) opent na de vragen een venster:
+1. Klik **Kopieer prompt** en plak die in een nieuw gesprek op [claude.ai](https://claude.ai/new).
+2. Kopieer het hele antwoord van Claude (een json-blok en een js-blok) en plak het in het tekstvak.
+3. Klik **Test en start het spel**. De testspeler controleert het spel. Vindt die een fout, dan krijg je een reparatieprompt om in hetzelfde gesprek te plakken.
+
+Ook wensen tijdens het spelen werken zo. Met **Sla over** speel je het reservespel. Dit gebruikt je eigen claude.ai-abonnement, dus er komen geen API-kosten bij.
+
 ### Hoe de gegenereerde spellen veilig blijven
 
 De code die Claude schrijft draait in een **afgesloten zandbak**: een `<iframe sandbox="allow-scripts">` zonder `allow-same-origin`. Daardoor kan het spel niet bij de pagina eromheen, de cookies, de opgeslagen spellen of de sleutels. Een Content Security Policy blokkeert alle internetverkeer vanuit het spel. Het spel praat alleen via `postMessage` met de pagina: de pagina stuurt de knoppen van de telefoons, het spel meldt fouten en de uitslag. Het spel krijgt een vaste "speelomgeving" (spel-API) met functies voor knoppen, poppetjes tekenen, tekst en het einde van het spel.

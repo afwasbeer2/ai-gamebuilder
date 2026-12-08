@@ -1,6 +1,6 @@
 {
   "name": "ai-gamebuilder",
-  "version": "2.0.0-dev",
+  "version": "3.0.0-dev",
   "description": "AI-GameBuilder: samen een 2D-game maken met AI (schoolproject)",
   "main": "server.js",
   "scripts": {

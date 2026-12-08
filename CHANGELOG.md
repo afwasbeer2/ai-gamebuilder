@@ -1,6 +1,31 @@
 # Versies
 
-## Versie 2 (in ontwikkeling)
+## Versie 3 (in ontwikkeling)
+
+### Doel
+Gratis testen met de echte Claude. De app praat normaal via de API met Claude, en die kost geld per spel en hoort niet bij een claude.ai-abonnement. In de handmatige modus doe je zelf het "praten": de app geeft de prompt, jij plakt die in claude.ai en plakt het antwoord terug.
+
+### Wat er veranderd is
+- **Handmatige modus**: is er geen API-sleutel (de losse preview, of een server zonder sleutel), dan opent na de vragen een venster met de volledige prompt en een kopieerknop. Plak die in een nieuw gesprek op claude.ai, kopieer het hele antwoord van Claude en plak het in het tekstvak. Met "Sla over" krijg je het reservespel, zoals eerst.
+- **Dezelfde controles als met de API**: de code gaat door dezelfde zandbak, syntaxcontrole, lusbewaker en testspeler. Met een server erbij controleert de server de syntax met `acorn` (nieuw: `/api/check-code`, werkt zonder sleutel). In de losse preview zet de browser zelf de lusbewaker in de lussen, en vangt de zandbak syntaxfouten op.
+- **Reparatieprompt**: vindt de testspeler een fout, dan toont het venster de foutmelding en een korte reparatieprompt voor hetzelfde gesprek, of een volledige prompt voor een nieuw gesprek. Dat herhaalt zich tot het spel werkt of je overslaat.
+- **Wensen en reparaties tijdens het spelen** werken ook handmatig: een wens ("maak het sneller") of "Laat repareren via claude.ai" opent hetzelfde venster.
+- **Antwoordformaat**: in de handmatige prompt vraagt de app om een ```json blok (titel, uitleg, knoppen, kleuren, poppetjes) en een ```js blok (de code), zonder artifact. De app leest ook een antwoord met alleen code; dan vult hij de rest zelf in.
+- **Eén prompt voor allebei**: de systeemprompt staat nu in `public/index.html` (`prompt-code` en `prompt-fix`). De server leest hem daar, zodat API en handmatige modus precies dezelfde tekst gebruiken.
+
+### Wat wel lukt (getest)
+Getest met geplakte antwoorden, in de losse preview en met een server zonder sleutel:
+- Rommel zonder code, een fout tijdens het spelen, een syntaxfout en een oneindige lus geven elk een duidelijke melding en een reparatieprompt; daarna start een goed antwoord het spel met poppetjes, titel en knoppen uit het json-blok.
+- Een wens via claude.ai past het spel aan; "Sla over" geeft het reservespel.
+- De API-route werkt nog zoals in versie 2.
+
+### Wat (nog) niet lukt of onzeker is
+- **Nog niet getest met een echt antwoord van claude.ai**: of Claude daar netjes het formaat volgt (en geen artifact maakt), moet Mart uitproberen. Maakt Claude toch een artifact, kopieer dan de code uit het artifact en plak die.
+- **Meer klikwerk**: kopiëren en plakken per spel en per reparatie. Voor een klas is de API-route handiger.
+- **Lusbewaker in de losse preview** werkt alleen voor lussen met accolades `{ }`. Zonder server wordt een lus zonder accolades niet bewaakt.
+- Het abonnement heeft een limiet op het aantal berichten; lange spellen tellen zwaar mee.
+
+## Versie 2 (vastgelegd in branch `versie-2`)
 
 ### Doel
 Niet alleen platformspellen, maar elk soort 2D-spel: van puzzels en races tot kaartspellen. De prompts en keuzes van de groep worden samengevoegd, en de AI programmeert daar een totaal origineel spel van.

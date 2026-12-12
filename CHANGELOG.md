@@ -12,6 +12,7 @@ Gratis testen met de echte Claude. De app praat normaal via de API met Claude, e
 - **Wensen en reparaties tijdens het spelen** werken ook handmatig: een wens ("maak het sneller") of "Laat repareren via claude.ai" opent hetzelfde venster.
 - **Antwoordformaat**: in de handmatige prompt vraagt de app om een ```json blok (titel, uitleg, knoppen, kleuren, poppetjes) en een ```js blok (de code), zonder artifact. De app leest ook een antwoord met alleen code; dan vult hij de rest zelf in.
 - **Ik heb al code van Claude**: in de lobby staat naast Start een knop om meteen een antwoord van claude.ai te plakken, zonder alle vragen opnieuw te doorlopen. Je kiest samen of tegen elkaar en typt eventueel de interesses. De testspeler controleert het spel nog wel. Handig voor de 10 spellen-test (experiment 27.1).
+- **Plakken zonder codeblokken**: valt bij het kopiëren de ``` weg, dan herkent de app nu zelf het json-deel aan het begin en de code erachter. Eerder gaf dat een syntaxfout (gevonden bij spel 1 van experiment 27.1). Bij "Ik heb al code van Claude" kies je nu ook de moeilijkheid.
 - **Eén prompt voor allebei**: de systeemprompt staat nu in `public/index.html` (`prompt-code` en `prompt-fix`). De server leest hem daar, zodat API en handmatige modus precies dezelfde tekst gebruiken.
 
 ### Wat wel lukt (getest)

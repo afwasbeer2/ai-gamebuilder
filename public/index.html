@@ -1603,6 +1603,7 @@ function pasteCode(){MANBOX?.remove();const d=document.createElement('div');MANB
     <p class="merr" hidden></p>
     <textarea class="mans" rows="8" placeholder="Plak hier het antwoord van Claude" aria-label="Antwoord van Claude"></textarea>
     <label>Spelen jullie samen of tegen elkaar? <select class="pmode"><option value="pve">Samen (PvE)</option><option value="pvp">Tegen elkaar (PvP)</option></select></label>
+    <label>Hoe moeilijk? <select class="pdiff"><option value="0">Rustig</option><option value="1" selected>Normaal</option><option value="2">Chaos</option></select></label>
     <label>Interesses (niet verplicht, met komma's): <input class="pwords" maxlength="200" placeholder="Bijv. piraten, schatten, zee" style="width:100%;box-sizing:border-box"></label>
     <p class="mstat" aria-live="polite"></p>
     <div class="row"><button class="pri mgo">Test en start het spel</button><button class="sec mskip">Annuleren</button></div></div>`;
@@ -1610,21 +1611,26 @@ function pasteCode(){MANBOX?.remove();const d=document.createElement('div');MANB
   const err=t=>{const e=d.querySelector('.merr');e.textContent=t;e.hidden=!t},stat=t=>{d.querySelector('.mstat').textContent=t;d.querySelector('.mgo').toggleAttribute('disabled',!!t)};
   d.querySelector('.mskip').onclick=()=>{d.remove();MANBOX=null};
   d.querySelector('.mgo').onclick=async()=>{err('');const p=parseManual(d.querySelector('.mans').value);if(p.error)return err(p.error);
-    const words=d.querySelector('.pwords').value.split(',').map(w=>w.trim()).filter(Boolean).slice(0,12),m=matchThemes(words),mode=d.querySelector('.pmode').value;
+    const words=d.querySelector('.pwords').value.split(',').map(w=>w.trim()).filter(Boolean).slice(0,12),m=matchThemes(words),mode=d.querySelector('.pmode').value,diff=+d.querySelector('.pdiff').value||0;
     S.players.forEach(p=>{p.ans={};p.color=p.base});
-    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom,ideas:[],mode,diff:1};
-    S.cfg={seed:Math.random()*1e9|0,diff:1,enemyMul:1,mode,type:'collect',enemy:'walk',look:'',genre:''};
+    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom,ideas:[],mode,diff};
+    S.cfg={seed:Math.random()*1e9|0,diff,enemyMul:1,mode,type:'collect',enemy:'walk',look:'',genre:''};
     stat('Code controleren…');const ck=await checkCode(p.code);
     const spec=normCode({...p.meta,code:ck.code||p.code});
     const tr=ck.error?{ok:false,error:ck.error}:(stat('De testspeler probeert het spel uit…'),await testCode(spec));
     stat('');if(!tr.ok)return err(`De testspeler vond een fout: ${tr.error}. Vraag Claude in hetzelfde gesprek om dit te repareren en plak het nieuwe antwoord.`);
     d.remove();MANBOX=null;G={kind:'code',spec,source:'Claude via claude.ai (geplakt)',reason:'',repairs:0,tries:['werkt']};startPlay()}}
+// Antwoord zonder ``` (bijvoorbeeld zo gekopieerd dat de codeblokken wegvielen): eerst het json-object, daarna de code
+function splitJsonLead(text){const t=text.replace(/^[\s\S]*?(?=\{\s*")/,'');if(!t.startsWith('{'))return null;let d=0,q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='\\')i++;else if(c==='"')q=false;continue}
+    if(c==='"')q=true;else if(c==='{')d++;else if(c==='}'&&!--d){try{const o=JSON.parse(t.slice(0,i+1));return o&&typeof o==='object'?{meta:o,rest:t.slice(i+1)}:null}catch(e){return null}}}
+  return null}
 function parseManual(text){text=String(text||'').replace(/\r/g,'');const blocks=[...text.matchAll(/```([a-zA-Z]*)[^\n]*\n([\s\S]*?)```/g)].map(m=>({lang:m[1].toLowerCase(),body:m[2]}));
   let meta={},code='';
   const tryJson=s=>{try{const o=JSON.parse(s);return o&&typeof o==='object'?o:null}catch(e){return null}};
   for(const b of blocks){if(b.lang==='json'||(!b.lang&&/^\s*\{/.test(b.body)&&tryJson(b.body))){const o=tryJson(b.body);if(o){meta=o;if(typeof o.code==='string'&&!code)code=o.code}}
     else if(/^(js|javascript|)$/.test(b.lang)&&b.body.length>code.length)code=b.body}
-  if(!blocks.length){const o=tryJson(text.trim());if(o){meta=o;code=String(o.code||'')}else if(/function\s+(init|update|draw)\b/.test(text))code=text}
+  if(!blocks.length){const o=tryJson(text.trim());if(o){meta=o;code=String(o.code||'')}else{const sp=splitJsonLead(text);if(sp){meta=sp.meta;code=sp.rest}else if(/function\s+(init|update|draw)\b/.test(text))code=text}}
   if(!code.trim())return {error:blocks.length?'Ik zie wel een antwoord, maar geen ```js blok met de spelcode. Heeft Claude een artifact gemaakt? Kopieer dan de code uit dat artifact en plak die hier.':'Ik vind geen spelcode in wat je plakte. Kopieer het hele antwoord van Claude.'};
   if(!/function\s+init\b|init\s*=|\binit\s*\(/.test(code)||!/\bupdate\b/.test(code)||!/\bdraw\b/.test(code))return {error:'De code mist init, update of draw. Kopieer het hele antwoord, of vraag Claude om het volledige spel.'};
   return {meta,code:code.trim()}}

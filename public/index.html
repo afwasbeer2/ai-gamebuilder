@@ -1310,11 +1310,12 @@ function renderStage(){
       <ul class="plist">${S.players.map(p=>`<li><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('')||'<li>Nog niemand in de lobby</li>'}</ul>
       <form class="join" id="joinf"><input id="jname" placeholder="Naam van speler" maxlength="14" aria-label="Naam van speler"><button class="sec" ${S.players.length>=MAXP?'disabled':''}>Speler toevoegen</button></form>
       ${PEND?`<div class="pend">${swatch(PEND)}<div><b>Opgeslagen spel: ${esc(PEND.spec?.title||'')}</b><small>Code ${esc(PEND.code)} · laat iedereen meedoen en start. Jullie slaan de vragen over.</small></div><button class="sec" id="unpend" aria-label="Opgeslagen spel sluiten">✕</button></div>`:''}
-      <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>${PEND?'Speel dit spel':'Start'} met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button></div>
+      <div class="row"><button class="pri" id="start" ${S.players.length?'':'disabled'}>${PEND?'Speel dit spel':'Start'} met ${S.players.length||'…'} speler${S.players.length===1?'':'s'}</button>${PEND?'':`<button class="sec" id="haveCode" ${S.players.length?'':'disabled'}>Ik heb al code van Claude</button>`}</div>
       <p class="note">${NET.url?`Scan de QR-code met je telefoon (zelfde wifi-netwerk) of open <a href="${esc(NET.url)}" target="_blank" style="color:var(--sun)">de controller in een nieuw tabblad</a>. Je kunt hier ook gesimuleerde spelers toevoegen. AI: ${NET.ai?'Claude ('+esc(NET.model||'')+')':'trefwoorden (geen API-sleutel ingesteld)'}.`:`Losse preview: telefoons zijn hiernaast gesimuleerd. Start de server (npm start) voor echte telefoons en echte AI.`}</p>
     </div><div class="code">${NET.qr?`<img src="${NET.qr}" alt="QR-code om mee te doen" width="132" height="132">`:qr(S.room.charCodeAt(0)*99+S.room.charCodeAt(3))}<div>Scan of ga naar<br><b style="word-break:break-all">${NET.url?esc(NET.url.replace(/^https?:\/\//,'')):'ai-gamebuilder.nl'}</b><strong>${S.room}</strong><small>${S.players.length} van ${MAXP} spelers</small></div></div></div>`;
     $('joinf').onsubmit=e=>{e.preventDefault();addPlayer($('jname').value.trim())};
     $('start').onclick=()=>{if(PEND)return playSaved(PEND);buildQ0();S.qi=0;S.step='q';startTimer();sync()};
+    if($('haveCode'))$('haveCode').onclick=pasteCode;
     if($('unpend'))$('unpend').onclick=()=>{PEND=null;history.replaceState(null,'',location.pathname);sync()};
     st.insertAdjacentHTML('beforeend',`<section class="gal"><div class="galh"><h2>Opgeslagen spellen</h2><form id="codef" class="tf"><input id="codei" maxlength="6" placeholder="Spelcode" aria-label="Spelcode" style="text-transform:uppercase"><button class="sec">Laad</button></form></div><div class="galg" id="galg"></div></section>`);
     $('codef').onsubmit=e=>{e.preventDefault();const v=$('codei').value.trim().toUpperCase();if(v)loadGame(v)};
@@ -1595,6 +1596,29 @@ function fixPromptShort(wish,problem){return [problem?`De testspeler van de app 
   wish?`Wens van de spelers: ${wish}\nVoer die uit op een manier die bij het spel past.`:'',
   'Geef het VOLLEDIGE spel opnieuw in hetzelfde formaat: eerst het ```json blok, dan het ```js blok met alle code. Geen artifact, alles in je chatbericht.'].filter(Boolean).join('\n\n')}
 // Antwoord van claude.ai uit elkaar halen: een json-blok (gegevens) en een js-blok (code)
+// "Ik heb al code van Claude": sla alle vragen over en plak meteen een antwoord van claude.ai (bijvoorbeeld uit een eerder gesprek)
+function pasteCode(){MANBOX?.remove();const d=document.createElement('div');MANBOX=d;d.className='manual';
+  d.innerHTML=`<div class="mbox" role="dialog" aria-modal="true" aria-label="Code van Claude plakken"><h2>Ik heb al code van Claude</h2>
+    <p class="note">Plak het hele antwoord van Claude uit claude.ai (met het json- en js-blok). De vragen worden overgeslagen. De testspeler controleert het spel nog wel.</p>
+    <p class="merr" hidden></p>
+    <textarea class="mans" rows="8" placeholder="Plak hier het antwoord van Claude" aria-label="Antwoord van Claude"></textarea>
+    <label>Spelen jullie samen of tegen elkaar? <select class="pmode"><option value="pve">Samen (PvE)</option><option value="pvp">Tegen elkaar (PvP)</option></select></label>
+    <label>Interesses (niet verplicht, met komma's): <input class="pwords" maxlength="200" placeholder="Bijv. piraten, schatten, zee" style="width:100%;box-sizing:border-box"></label>
+    <p class="mstat" aria-live="polite"></p>
+    <div class="row"><button class="pri mgo">Test en start het spel</button><button class="sec mskip">Annuleren</button></div></div>`;
+  document.body.append(d);d.querySelector('.mans').focus();
+  const err=t=>{const e=d.querySelector('.merr');e.textContent=t;e.hidden=!t},stat=t=>{d.querySelector('.mstat').textContent=t;d.querySelector('.mgo').toggleAttribute('disabled',!!t)};
+  d.querySelector('.mskip').onclick=()=>{d.remove();MANBOX=null};
+  d.querySelector('.mgo').onclick=async()=>{err('');const p=parseManual(d.querySelector('.mans').value);if(p.error)return err(p.error);
+    const words=d.querySelector('.pwords').value.split(',').map(w=>w.trim()).filter(Boolean).slice(0,12),m=matchThemes(words),mode=d.querySelector('.pmode').value;
+    S.players.forEach(p=>{p.ans={};p.color=p.base});
+    S.mix={A:m.A,B:m.B,words,main:m.main,custom:!!m.custom,ideas:[],mode,diff:1};
+    S.cfg={seed:Math.random()*1e9|0,diff:1,enemyMul:1,mode,type:'collect',enemy:'walk',look:'',genre:''};
+    stat('Code controleren…');const ck=await checkCode(p.code);
+    const spec=normCode({...p.meta,code:ck.code||p.code});
+    const tr=ck.error?{ok:false,error:ck.error}:(stat('De testspeler probeert het spel uit…'),await testCode(spec));
+    stat('');if(!tr.ok)return err(`De testspeler vond een fout: ${tr.error}. Vraag Claude in hetzelfde gesprek om dit te repareren en plak het nieuwe antwoord.`);
+    d.remove();MANBOX=null;G={kind:'code',spec,source:'Claude via claude.ai (geplakt)',reason:'',repairs:0,tries:['werkt']};startPlay()}}
 function parseManual(text){text=String(text||'').replace(/\r/g,'');const blocks=[...text.matchAll(/```([a-zA-Z]*)[^\n]*\n([\s\S]*?)```/g)].map(m=>({lang:m[1].toLowerCase(),body:m[2]}));
   let meta={},code='';
   const tryJson=s=>{try{const o=JSON.parse(s);return o&&typeof o==='object'?o:null}catch(e){return null}};

@@ -28,6 +28,8 @@ Zonder API-sleutel (bijvoorbeeld in de losse preview) opent na de vragen een ven
 2. Kopieer het hele antwoord van Claude (een json-blok en een js-blok) en plak het in het tekstvak.
 3. Klik **Test en start het spel**. De testspeler controleert het spel. Vindt die een fout, dan krijg je een reparatieprompt om in hetzelfde gesprek te plakken.
 
+Heb je al een antwoord van Claude, bijvoorbeeld uit een eerder gesprek? Klik dan in de lobby op **Ik heb al code van Claude**. Je slaat alle vragen over: plak het antwoord, kies samen of tegen elkaar en start. De testspeler controleert het spel nog wel.
+
 Ook wensen tijdens het spelen werken zo. Met **Sla over** speel je het reservespel. Dit gebruikt je eigen claude.ai-abonnement, dus er komen geen API-kosten bij.
 
 ### Hoe de gegenereerde spellen veilig blijven
